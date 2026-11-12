@@ -4,8 +4,9 @@
 #include "ui_priv.h"
 #include "lang.h"
 
-static const struct settings defaults = { 1, 10, 0, START_PLAY, 1, 0, 0, 0, 1, "", 0, BAT_ICON };
-struct settings cfg = { 1, 10, 0, START_PLAY, 1, 0, 0, 0, 1, "", 0, BAT_ICON };
+static const struct settings defaults =
+    { 1, 10, 0, START_PLAY, 1, 0, 0, 0, 1, "", 0, BAT_ICON, 1, 1 };
+struct settings cfg = { 1, 10, 0, START_PLAY, 1, 0, 0, 0, 1, "", 0, BAT_ICON, 1, 1 };
 uint32_t sleep_at;
 
 static const uint16_t screen_s[] = { 10, 30, 60, 120, 300, 0 };     /* 0: never */
@@ -35,7 +36,7 @@ void sleep_cancel(void)
 
 static const char *const bat_log[BAT_COUNT] = { "icon", "percent", "time left" };
 
-/* ---- storage: 64 words, "NEWFWSET 3", the values, a sum. Version 2 (0.99 to 0.100) had the
+/* ---- storage: 64 words, "NEWFWSET 5", the values, a sum. Version 2 (0.99 to 0.100) had the
  * values up to uac_remote, its sum in word 6; version 1 (up to 0.99) the first 8 bytes, its sum
  * in word 5: read, the others at their defaults ---- */
 struct set_block {
@@ -49,7 +50,8 @@ _Static_assert(sizeof(struct set_block) <= 32 * 4, "settings reach the free spac
 /* hide_clock (§120) took the padding byte after lang: the sum stays in word 8, so that a block
  * of 0.101 reads as it is (the clock shown) and 0.101 reads ours */
 /* bat_show took the next padding byte, the same way: a block of 0.104 reads with the icon */
-_Static_assert(__builtin_offsetof(struct set_block, sum) == 32, "version 3's sum in word 8");
+#define SET_V3_WORDS 8                         /* also used by the 0.104 port (version 4) */
+_Static_assert(__builtin_offsetof(struct set_block, sum) == 36, "version 5's sum in word 9");
 
 static uint32_t set_sum(const uint32_t *w, unsigned n)
 {
@@ -63,7 +65,7 @@ uint32_t settings_put(uint32_t *w)
 {
     struct set_block *b = (struct set_block *)w;
     __builtin_memset(b, 0, sizeof *b);          /* the padding too: it is in the sum */
-    __builtin_memcpy(b->magic, "NEWFWSET 3  ", 12);
+    __builtin_memcpy(b->magic, "NEWFWSET 5  ", 12);
     b->s = cfg;
     b->sum = set_sum(w, __builtin_offsetof(struct set_block, sum) / 4);
     return b->sum;
@@ -72,15 +74,27 @@ uint32_t settings_put(uint32_t *w)
 void settings_get(const uint32_t *w)
 {
     const struct set_block *b = (const struct set_block *)w;
-    int v3 = !__builtin_memcmp(b->magic, "NEWFWSET 3  ", 12) &&
+    int v5 = !__builtin_memcmp(b->magic, "NEWFWSET 5  ", 12) &&
              b->sum == set_sum(w, __builtin_offsetof(struct set_block, sum) / 4);
+    int v4 = !__builtin_memcmp(b->magic, "NEWFWSET 4  ", 12) &&
+             w[SET_V3_WORDS] == set_sum(w, SET_V3_WORDS);
+    int v3 = !__builtin_memcmp(b->magic, "NEWFWSET 3  ", 12) &&
+             w[SET_V3_WORDS] == set_sum(w, SET_V3_WORDS);
     int v2 = !__builtin_memcmp(b->magic, "NEWFWSET 2  ", 12) &&
              w[SET_V2_WORDS] == set_sum(w, SET_V2_WORDS);
     int v1 = !__builtin_memcmp(b->magic, "NEWFWSET 1  ", 12) &&
              w[SET_V1_WORDS] == set_sum(w, SET_V1_WORDS);
-    if (v1 || v2 || v3) {
+    if (v1 || v2 || v3 || v4 || v5) {
         cfg = defaults;                         /* each value checked: a bad one, its default */
-        __builtin_memcpy(&cfg, &b->s, v3 ? sizeof cfg : v2 ? SET_V2_BYTES : 8);
+        unsigned old_bat = __builtin_offsetof(struct settings, bat_show);
+        unsigned copy_len = v5 ? sizeof cfg : v4 ? old_bat : v3 ? old_bat + 1 :
+                            v2 ? SET_V2_BYTES : 8;
+        __builtin_memcpy(&cfg, &b->s, copy_len);
+        if (v4) {                               /* the 0.104 port had no battery setting */
+            const uint8_t *old = (const uint8_t *)&b->s;
+            cfg.list_title = old[old_bat];
+            cfg.long_vol = old[old_bat + 1];
+        }
         cfg.lang[sizeof cfg.lang - 1] = 0;
         if (cfg.screen >= N(screen_s))
             cfg.screen = defaults.screen;
@@ -98,13 +112,16 @@ void settings_get(const uint32_t *w)
         cfg.hide_clock = cfg.hide_clock != 0;
         if (cfg.bat_show >= BAT_COUNT)
             cfg.bat_show = defaults.bat_show;
+        cfg.list_title = cfg.list_title != 0;
+        cfg.long_vol = cfg.long_vol != 0;
         log_printf("ui: settings %u: screen %u, brightness %u %%, %s, RG preamp %d dB, start %u, "
-                   "off %u, swap %u, remote %u, language %s, clock %s, battery %s",
-                   v3 ? 3 : v2 ? 2 : 1,
+                   "off %u, swap %u, remote %u, language %s, clock %s, battery %s, "
+                   "list title %u, long VOL %u",
+                   v5 ? 5 : v4 ? 4 : v3 ? 3 : v2 ? 2 : 1,
                    cfg.screen, bright_pct[cfg.bright - 1], cfg.names ? "names" : "tags",
                    cfg.rg_pre, cfg.start, cfg.auto_off, cfg.swap_vol, cfg.uac_remote,
                    cfg.lang[0] ? cfg.lang : "en", cfg.hide_clock ? "hidden" : "shown",
-                   bat_log[cfg.bat_show]);
+                   bat_log[cfg.bat_show], cfg.list_title, cfg.long_vol);
     }                                           /* (RG mode: resume.c) */
     lang_set_code(cfg.lang);                    /* unknown to this image: English */
     lcd_brightness(bright_pct[cfg.bright - 1]); /* (ReplayGain: when a track is heard) */
@@ -112,8 +129,9 @@ void settings_get(const uint32_t *w)
 
 /* ---- the screen: VOL+/VOL- the line, PLAY the next value, PLAY held the one before,
  * BACK or MENU back (saved). Each change takes effect at once. ---- */
-enum { S_LANG, S_CLOCK, S_SHOW_CLOCK, S_BATTERY, S_SCREEN, S_BRIGHT, S_NAMES, S_RG, S_RG_PRE,
-       S_START, S_SLEEP, S_AUTO_OFF, S_SWAP, S_LIBRARY, S_DEFAULTS, S_COUNT };
+enum { S_LANG, S_CLOCK, S_SHOW_CLOCK, S_BATTERY, S_SCREEN, S_BRIGHT, S_NAMES, S_LIST_TITLE,
+       S_RG, S_RG_PRE,
+       S_START, S_SLEEP, S_AUTO_OFF, S_SWAP, S_LONG_VOL, S_LIBRARY, S_DEFAULTS, S_COUNT };
 static const char *const s_names[S_COUNT] = {
     EN("Language"),                             /* in English: found again in any language */
     N_("Date and time"),
@@ -121,8 +139,11 @@ static const char *const s_names[S_COUNT] = {
     N_("Clock"),
     /* TRANSLATORS: the battery at the top right: its icon, its percent or the music left */
     N_("Battery"), N_("Screen off after"), N_("Brightness"), N_("Track title"),
+    N_("File list"),
     N_("ReplayGain"), N_("ReplayGain preamp"), N_("At power on"), N_("Sleep timer"),
     N_("Power off when idle"), N_("Swap VOL+ and VOL-"),
+    /* TRANSLATORS: holding either volume key skips to another track */
+    N_("Hold VOL to skip"),
     /* TRANSLATORS: the music library (artists, albums...): its index, PLAY updates it */
     N_("Library (PLAY: update)"), N_("Restore the defaults (PLAY)"),
 };
@@ -198,6 +219,9 @@ static void value_text(int i, char *b)
     case S_NAMES:
         p = log_format(p, end, "%s", cfg.names ? T("file name") : T("tags"));
         break;
+    case S_LIST_TITLE:
+        p = log_format(p, end, "%s", cfg.list_title ? T("track title") : T("file name"));
+        break;
     case S_RG:
         p = log_format(p, end, "%s", tr(rg_names[rg_mode]));
         break;
@@ -222,6 +246,9 @@ static void value_text(int i, char *b)
         break;
     case S_SWAP:
         p = log_format(p, end, "%s", cfg.swap_vol ? T("yes") : T("no"));
+        break;
+    case S_LONG_VOL:
+        p = log_format(p, end, "%s", cfg.long_vol ? T("yes") : T("no"));
         break;
     case S_LIBRARY:
         if (lib_tracks < 0)
@@ -274,6 +301,9 @@ static void change(int i, int d)
     case S_NAMES:
         cfg.names ^= 1;
         break;
+    case S_LIST_TITLE:
+        cfg.list_title ^= 1;
+        break;
     case S_RG: {
         int k = 0;
         while (k < RG_MODES - 1 && rg_order[k] != rg_mode)
@@ -306,6 +336,9 @@ static void change(int i, int d)
         break;
     case S_SWAP:
         cfg.swap_vol ^= 1;
+        break;
+    case S_LONG_VOL:
+        cfg.long_vol ^= 1;
         break;
     case S_DEFAULTS: {
         char keep[sizeof cfg.lang];             /* the language stays: the defaults are read */

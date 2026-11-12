@@ -831,3 +831,39 @@ msgstr "更新曲库"
 #: src/libbrowse.c
 msgid "SD card not readable (FAT32 or exFAT only)"
 msgstr "SD 卡无法读取（仅支持 FAT32/exFAT）"
+
+#: src/settings.c
+msgid "Hold VOL to skip"
+msgstr "长按音量键切歌"
+
+#: src/browser.c
+msgid "Favourites"
+msgstr "收藏夹"
+
+#: src/browser.c
+msgid "Favourite added"
+msgstr "已添加到收藏"
+
+#: src/browser.c
+msgid "Favourite removed"
+msgstr "已从收藏中移除"
+
+#: src/browser.c
+msgid "Favourites need NEWFWLOG.TXT (32 KiB)"
+msgstr "收藏需创建至少 32 KiB 的 NEWFWLOG.TXT"
+
+#: src/browser.c
+msgid "The favourites list is full"
+msgstr "收藏列表已满"
+
+#: src/browser.c
+msgid "Cannot save favourite"
+msgstr "无法保存收藏"
+
+#: src/settings.c
+msgid "File list"
+msgstr "文件列表"
+
+#: src/settings.c
+msgid "track title"
+msgstr "歌曲标题"
