@@ -4975,7 +4975,7 @@ Demande : intégrer au firmware le décodeur du projet `mule-audio` (codec avec 
 
 **Tests** : `mktestset.py` encode le MULE avec `mule-enc` (outils de `mule-audio` dans le PATH ; sinon ignoré) et écrit ses tags (le paquet `MULETags` reconstruit, les pages renumérotées et leur CRC recalculé) ; le MULE entre dans les groupes formats, tags et pochettes. `mule-exact` : la sortie exacte au bit près contre `mule-dec -x -H` (le décodeur en virgule fixe sur PC avec la FFT du modèle HIFIACC de l'émulateur : FFT exacte en double, arrondie, sans mise à l'échelle). `mule-seek` : les recherches de `wv-seek` (+20 s, −10 s, la reprise 2 s avant). Pas dans `set-ci` (la CI n'a pas l'encodeur).
 
-**Charge** : environ 40 millions d'instructions par seconde sous QEMU en FFT logicielle, environ 33 millions avec la FFT sur HIFIACC. Au rythme mesuré sur le cœur B (2,65 à 3,4 cycles par instruction, §52 et §102), cela donne **environ 90 à 110 MHz** ; une première estimation, faite avec 1,3 à 1,5 cycle par instruction (« 40 à 45 MHz »), était fausse. Les chiffres de l'émulateur ne valent rien pour cela (§156) : à mesurer sur l'appareil.
+**Charge** : environ 40 millions d'instructions par seconde sous QEMU en FFT logicielle, environ 33 millions avec la FFT sur HIFIACC. Mesurée sur l'appareil au §161 : **59 MHz** en moyenne, soit 1,5 à 1,8 cycle par instruction. (Une estimation intermédiaire de 90 à 110 MHz, faite avec les 2,65 à 3,4 cycles par instruction du MP3, §52 et §102, était fausse : ce rythme ne vaut pas pour ce décodeur.)
 
 ## 160. MULE : robustesse (fuzzing) et outils d'encodage (branche `Mule`, 2026-11-17)
 
@@ -4994,4 +4994,26 @@ Demande : la robustesse du décodeur MULE avant toute diffusion de fichiers, pui
 - **ReplayGain 2.0** (ITU-R BS.1770-4, −18 LUFS) : il est mesuré sur la sortie **décodée** par le décodeur en virgule fixe, celle que joue le lecteur, et écrit en `REPLAYGAIN_TRACK_GAIN/PEAK`, que `tags.c` lit déjà dans tout fichier Ogg. La mesure suit celle de FFmpeg (`ebur128`) à 0,02 LU près.
 - `mule-gain -a` ajoute le gain d'album sans réencoder.
 
-**Charge** : l'estimation du §159 est corrigée (environ 90 à 110 MHz, et non 40 à 45) ; elle reste à mesurer sur l'appareil.
+**Charge** : mesurée sur l'appareil au §161 (59 MHz en moyenne).
+
+## 161. MULE sur l'appareil : premier essai (image de test 0.106mu1, 2026-11-18)
+
+Image de test construite depuis la branche `Mule` (`83902e7`), avec la version `0.106mu1` posée dans une copie de travail séparée, sans commit ; `work/images/NEWFWMU1.IMG` et `fwmu1.elf`, poussée par `devsync`. Journal : `work/hwlog/2026-11-18_0.106mu1/`.
+
+**Matériel** : *Discovery* (Daft Punk, 14 pistes, 61 minutes), encodé par `mule-enc` depuis le FLAC, au réglage par défaut : **139 kb/s** en moyenne (FLAC : 914 kb/s), 64 Mo, ReplayGain de piste et d'album par `mule-gain -a`. Il est copié dans un dossier à part, `Daft Punk - 2001 - Discovery [MULE]`, à côté de la version Opus.
+
+**Séance** : installation réussie (1,3 s), puis environ 7 minutes de lecture sur les pistes 1 à 4, avec une vingtaine de recherches avant et arrière, puis le mode disque USB.
+
+**Résultats** :
+- aucune erreur de décodage ; l'IMDCT est toujours passée par HIFIACC, jamais par la FFT logicielle de secours ;
+- **aucun sous-remplissage du cœur B** sur les 14 bilans. Le sous-remplissage du tampon du DAC à chaque recherche (environ 5 Ko) est celui des autres codecs : WavPack l'a aussi à presque chaque recherche (journaux de 0.105wv2 à wv5) ;
+- enchaînement sans blanc (piste 1 → 2) réussi, avec 529 ms encore en réserve dans le tampon du DAC au changement ;
+- recherches au bon endroit, ouverture en 30 à 40 ms ;
+- tous les tags lus : titre, artiste, album, numéro de piste, artiste de l'album, genre, année.
+
+**Charge du cœur B** (bilans du firmware, 436 s de lecture) : **58,8 MHz** en moyenne pondérée, 52 à 69 MHz selon le bilan (90 MHz sur un fragment d'une seconde après une recherche). Temps par palier : 100 MHz 76 %, 80 MHz 14 %, 50 MHz 6 %, 200 MHz 4 % (démarrages et recherches). C'est comparable à l'Opus (50 à 55 MHz) et environ deux fois le Vorbis (29 à 36 MHz). Avec les 33 à 39 millions d'instructions par seconde mesurés sous QEMU, cela fait 1,5 à 1,8 cycle par instruction ; l'estimation de 90 à 110 MHz du §159 est corrigée.
+
+**Ouvert** :
+- la mémoire lors des changements de piste, qui n'apparaît pas dans le journal ; reste l'avis de l'auditeur ;
+- la vérification du disque à la fin de `devsync` (lecture seule, via udisks) a signalé des **erreurs FAT**, rien n'étant réparé. Elle était propre juste avant, après la copie de l'album. Entre les deux, le baladeur a installé l'image, écrit ses propres fichiers (journal, file de lecture, reprise, bibliothèque) et servi de disque USB en lecture-écriture. Le décodeur MULE n'écrit rien : la piste est du côté du code FAT ou d'un débranchement pendant une écriture. Le détail est à relever avec `fsck.vfat -n` (droits root).
+

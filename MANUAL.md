@@ -414,7 +414,7 @@ the next one.
 | AAC | `.m4a`, `.m4b`, `.mp4` | AAC-LC, mono or stereo; iTunes tags and ReplayGain; gapless |
 | ALAC | `.m4a`, `.m4b`, `.mp4` | Apple Lossless, 16, 20 or 24 bits, mono or stereo; iTunes tags and ReplayGain |
 | Musepack | `.mpc`, `.mp+`, `.mpp` | SV7 and SV8; APEv2 tags and ReplayGain; gapless |
-| MULE | `.mule` | the lossy codec of the `mule-audio` project, made for this player (44.1 kHz stereo, about 120 to 165 kb/s); Vorbis comments; gapless |
+| MULE | `.mule` | the lossy codec of the `mule-audio` project, made for this player (44.1 kHz stereo, about 128 kb/s on average by default); Vorbis comments; gapless |
 | WavPack | `.wv` | lossless and hybrid (the `.wv` alone: its lossy part), every mode (fast to very high, `-x`), 8 to 32 bits and floating point, mono or stereo; APEv2 tags (else ID3v1) and ReplayGain; gapless. Not played: DSD in WavPack, more than 2 channels, and the files too heavy for the decoding core (24 bits at 176.4 or 192 kHz in high or very high mode): **Cannot play**, "too heavy to decode in real time", then the next track |
 
 Sample rates from 8 to 192 kHz: 8, 11.025, 12, 16, 22.05, 24, 32, 44.1, 48, 64, 88.2, 96, 128,
