@@ -181,6 +181,9 @@ One line per version; the measurements are in `ETUDE.md`.
 
 ## To do
 
+- MULE (`.mule`, §159), on the branch `Mule`: integrated and bit-exact in the emulator, to be
+  tried on the device: core B's load (TIMER1), seeks, tags, gapless, the library.
+
 - Left from the rework (§97-§109):
   - the screens that stop the music (USB, install, sound card, system) still in loops of their
     own;

@@ -280,6 +280,8 @@ static uint32_t ogg_rate(const struct fat_file *f)
     const uint8_t *p = b + 27 + b[26];
     if (!__builtin_memcmp(p, "OpusHead", 8))
         return 48000;
+    if (!__builtin_memcmp(p, "MULEHead", 8))   /* MULE: 44.1 kHz only */
+        return 44100;
     if (p[0] == 1 && !__builtin_memcmp(p + 1, "vorbis", 6))
         return le32(p + 12);
     return 0;
@@ -746,7 +748,8 @@ int player_open(const struct fat_file *f, uint32_t codec, int flags)
     feed_start();                               /* the stream from its start (version 3) */
     c->trk.codec = codec;
     c->trk.size = c->in_end;
-    c->trk.comment_end_page = codec == HP_CODEC_OPUS || codec == HP_CODEC_VORBIS ? cpage : 0;
+    int in_ogg = codec == HP_CODEC_OPUS || codec == HP_CODEC_VORBIS || codec == HP_CODEC_MULE;
+    c->trk.comment_end_page = in_ogg ? cpage : 0;
     c->trk.comment_end_seg = cseg;
     c->trk.seek_ms = seek;
     c->trk.seek_offset = 0;
@@ -754,14 +757,14 @@ int player_open(const struct fat_file *f, uint32_t codec, int flags)
         log_printf("player: comment header ends at page %u, segment %u", c->trk.comment_end_page,
                    c->trk.comment_end_seg);
     uint64_t end_g = 0;
-    if (codec == HP_CODEC_OPUS || codec == HP_CODEC_VORBIS) {
+    if (in_ogg) {
         end_g = ogg_end_granule(file);
         c->trk.end_granule_lo = (uint32_t)end_g;
         c->trk.end_granule_hi = (uint32_t)(end_g >> 32);
         cur.index = cur.cluster = 0;
         log_printf("player: last Ogg granule %u", (uint32_t)end_g);
     }
-    if (seek && (codec == HP_CODEC_OPUS || codec == HP_CODEC_VORBIS)) {
+    if (seek && in_ogg) {
         /* the page before the target: playback starts up to a page early, nothing decoded for
          * nothing (§75) */
         uint32_t rate = ogg_rate(f), reads = 0, t_seek = ticks();
@@ -1033,7 +1036,7 @@ static void perf_report(const char *name)
                                                   player.length_ms) : 0;
     const struct perf_gap *a = &perf_play, *l = &perf_loop;
     static const char *const cn[] = { "?", "WAV", "FLAC", "MP3", "Vorbis", "Opus", "AIFF", "AAC",
-                                      "ALAC", "MPC", "WavPack" };
+                                      "ALAC", "MPC", "WavPack", "MULE" };
     const char *codec = player.codec < sizeof cn / sizeof *cn ? cn[player.codec] : "?";
     if (!ps.full) {
         log_printf("perf: %s [%s %u/%u]: gap max %u ms (%s %u ms), loop gap max %u ms (%s %u "

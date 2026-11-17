@@ -300,7 +300,7 @@ static int info_draw(void)
         /* TRANSLATORS: Information's lines */
         info_row(0, T("Version"), b);
         info_line(1, "WAV AIFF FLAC ALAC WavPack");     /* (names) the lossless formats, */
-        info_line(2, "MP3 AAC Opus Vorbis MPC");        /* then the lossy ones */
+        info_line(2, "MP3 AAC Opus Vorbis MPC MULE");   /* then the lossy ones */
         volume_text(b, FAT_VOL_INT);
         info_row(3, T("Internal memory"), b);
         volume_text(b, FAT_VOL_SD);

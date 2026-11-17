@@ -4960,3 +4960,19 @@ Demande : le format restant le plus rapide à ajouter ; proposition écrite (Wav
 
 Publiée à la demande de l'utilisateur, les notes de version montrées avant la publication. Le code de l'image de test 0.105wv5 (WavPack, le défilement accéléré, BACK en pause, les icônes System et Play queue), après les essais sur l'appareil de 0.105i1 à i3 et wv1 à wv5 (« tout fonctionne ») ; seuls le numéro de version et la date changent. Contenu : §154 à §157.
 
+
+## 159. MULE, un codec avec perte fait pour le lecteur (branche `Mule`, 2026-11-17)
+
+Demande : intégrer au firmware le décodeur du projet `mule-audio` (codec avec perte conçu pour le cœur B : MDCT 2048/256, quantification TCQ à 8 états, rANS, Ogg ; format v2), après sa mise en virgule fixe et ses mesures sous QEMU (`mule-audio/docs/PORT.md`, points 6 à 8). Proposition écrite acceptée, licence MIT, commit dans une branche `Mule`.
+
+**Source** : `third_party/mule`, une copie des fichiers du décodeur de `mule-audio` (`dec.c` et `decfx.c` : le décodeur en virgule fixe, `model.c`, `models.c`, les CDF initiales et les tables générées), MIT, la même source que la référence sur PC ; ni flottant, ni libm, ni allocation (`-DMULE_NO_MALLOC`, l'état de 49 112 octets dans un tableau du codec).
+
+**Cœur B** (`hifi/codec_mule.c`, image 11) : sur le modèle du codec Opus (`oggpage.c`) ; l'en-tête `MULEHead` vérifié (2 canaux, sinon refus avec sa raison), `MULETags` sauté ; le pré-saut et la fin donnés par les granules (sans blanc). La FFT de l'IMDCT (512 et 64 points complexes, la méthode en N/4 du Vorbis) passe par `mule_decfx_set_fft` sur HIFIACC (`haccfft.h`), le logiciel du décodeur en secours après trois dépassements de délai ; le décompte habituel « fft: … IMDCT blocks on HIFIACC ». Taille : 29,9 Kio de code et de constantes sur 128, 93 Kio de données (l'état, un paquet de 8 Kio, 8 trames de PCM) sur 148.
+
+**Recherche** : le cœur A trouve la page Ogg avant la cible (granules à 44,1 kHz) ; le cœur B ignore les paquets jusqu'à un paquet clé (au plus 40 trames, 0,93 s, d'écart), dont l'en-tête donne le numéro de trame, jette sa première trame (l'amorce de l'IMDCT), puis décode et jette jusqu'à la cible : à l'échantillon près, contrairement au Vorbis et à l'Opus (une page avant). Le premier essai jouait depuis la page (jusqu'à 4 s avant sur un fichier à faible débit, aux pages longues) : la reprise après redémarrage tombait donc trop tôt (`mule-seek`).
+
+**Cœur A** : `HP_CODEC_MULE` = 11, l'extension `.mule`, « MULE » sur l'écran de lecture et dans la page Information, `ogg_rate` (44 100 Hz pour `MULEHead`), les conditions Ogg de `player.c` (fin de l'en-tête de commentaires, dernière granule, page avant la cible) et de `tags.c` (`MULETags` lu comme `OpusTags` : la même disposition), la bibliothèque (`libbuild.c` : 12 codecs ; `mklib.py` lit les `MULETags` lui-même, mutagen ne connaissant pas le format).
+
+**Tests** : `mktestset.py` encode le MULE avec `mule-enc` (outils de `mule-audio` dans le PATH ; sinon ignoré) et écrit ses tags (le paquet `MULETags` reconstruit, les pages renumérotées et leur CRC recalculé) ; le MULE entre dans les groupes formats, tags et pochettes. `mule-exact` : la sortie exacte au bit près contre `mule-dec -x -H` (le décodeur en virgule fixe sur PC avec la FFT du modèle HIFIACC de l'émulateur : FFT exacte en double, arrondie, sans mise à l'échelle). `mule-seek` : les recherches de `wv-seek` (+20 s, −10 s, la reprise 2 s avant). Pas dans `set-ci` (la CI n'a pas l'encodeur).
+
+**Charge** : estimée à environ 40 millions d'instructions par seconde (QEMU, FFT logicielle ; environ 45 MHz avec HIFIACC) ; les chiffres de l'émulateur ne valent rien pour cela (§156) : à mesurer sur l'appareil.
