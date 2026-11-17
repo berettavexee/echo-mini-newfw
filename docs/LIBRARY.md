@@ -91,6 +91,7 @@ add one without breaking the readers of version 1. The sections of version 1:
 | `GALB` | 2 bytes | the albums of each genre: album numbers |
 | `SONG` | 4 bytes | the tracks sorted by title: track numbers |
 | `CLUS` | 8 bytes | the tracks by volume and first cluster: `volume << 31 \| cluster`, track number (an update finds a file of the index before by a binary search) |
+| `ALBN` | 2 bytes | the albums sorted by name: album numbers (since 0.107; an index without it lists the albums in `ALBS` order, and the next update writes it again) |
 
 String references are offsets into `STRS`. Numbers of artists, albums and genres are indexes into
 their sections (16 bits: at most 65,535 of each).
@@ -151,7 +152,11 @@ title, its title is empty (the screens show the file name).
   sigma; any other character (CJK among them) as it is. For an **artist**, a leading "The "
   (any case) is skipped. Strings compare by their keys, character by character; then by their
   bytes. **The empty string comes last.**
-- **Artists**: by their keys. **Albums**: by their artist's place, then by their keys. **Tracks**
+- **Artists**: by their keys. **Albums** (`ALBS`): by their artist's place, then by their year's
+  key, then by their keys (an artist's albums from the oldest; since 0.107). The year's key is a
+  byte: the album's year (the lowest of its tracks' years that are not 0) between 1800 and 2053,
+  a year before 1800 as 1800, after 2053 as 2053, no year last. **`ALBN`**: the albums by their
+  keys (as genres: no "The " skipped), then by their place in `ALBS`. **Tracks**
   (`TRKS`): by their album's place, then disc, track number, file name (bytes), volume and
   first cluster. **Genres**: by their keys. **`SONG`**: the tracks by the keys of their titles
   (the file name when there is none), then by their place in `TRKS`.
@@ -171,7 +176,7 @@ what cannot be played:
 - **An album shows** when one of its tracks does; **an artist** or **a genre** when one of its
   albums does; **a year** when one of the albums shown has it (the album's year: the lowest of
   its tracks'; 0, no year, comes last).
-- The lists: the artists (`ARTS`), an artist's albums, all the albums (`ALBS`), the years, a
+- The lists: the artists (`ARTS`), an artist's albums, all the albums (`ALBN`), the years, a
   year's albums (in `ALBS` order), the genres (`GENS`), a genre's albums (`GALB`), an album's
   tracks (`TRKS`), all the tracks (`SONG`).
 

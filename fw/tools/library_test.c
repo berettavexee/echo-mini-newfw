@@ -169,6 +169,11 @@ int main(int argc, char **argv)
             uint32_t t;
             check(!lib_song(strtoul(v[1], 0, 10), &t) && t == strtoul(v[2], 0, 10), "song",
                   copy);
+        } else if (!strcmp(v[0], "albn")) {
+            uint32_t al;
+            check(lib_count(LIB_ALBUMS_BY_NAME) == lib_count(LIB_ALBUMS) &&
+                  !lib_album_by_name(strtoul(v[1], 0, 10), &al) && al == strtoul(v[2], 0, 10),
+                  "album by name", copy);
         } else if (!strcmp(v[0], "clus")) {
             uint32_t key, t, f;
             check(!lib_clus(strtoul(v[1], 0, 10), &key, &t) &&

@@ -9,9 +9,11 @@
  *      of the half: the names deduplicated through a table in RAM), a record of 40 bytes per
  *      track written from the end of the half down, 8 bytes per track kept in RAM;
  *   3. sort, in RAM: the album artists, the albums' names and the genres by their keys (the
- *      first 4 folded characters in RAM, the strings read when they are equal), then the tracks;
- *   4. write: TRKS in album order (the records read back), ALBS, ARTS, GENS, GALB, SONG (titles
- *      sorted the same way), CLUS, VOLS, the section table; the half's CRC read back; the header.
+ *      first 4 folded characters in RAM, the strings read when they are equal), then the tracks:
+ *      by album artist and album name, then again by album artist, album year and that order;
+ *   4. write: TRKS in album order (the records read back), ALBS, ALBN (the albums by name), ARTS,
+ *      GENS, GALB, SONG (titles sorted the same way), CLUS, VOLS, the section table; the half's
+ *      CRC read back; the header.
  * The order of the strings in STRS differs from mklib.py's (which needs all of them first):
  * the content is the same, every answer of the reader too (the emulator's tests compare them). */
 #include <stdint.h>
@@ -26,7 +28,7 @@
 #include "sd.h"
 #include "tags.h"
 
-#define NSEC       9
+#define NSEC       10
 #define T0         (16u + 16u * NSEC)           /* STRS: after the section table */
 #define HALF_SEC   8192u                        /* 4 MiB */
 #define HALF       (HALF_SEC * 512u)
@@ -38,7 +40,8 @@
 #define CACHE      64u
 
 /* ---- the work memory ---- */
-struct bt { uint16_t aa, album, track; uint8_t disc, pad; };     /* per track, in RAM */
+/* per track, in RAM; yk: its year's key, then its album's (album_years) */
+struct bt { uint16_t aa, album, track; uint8_t disc, yk; };
 struct bdir { uint32_t cluster, size; uint8_t vol, contig, pad[2]; };
 #define HR 0x01000000u
 static struct bt *const trk = (struct bt *)HR;                    /* 0x30000 */
@@ -433,6 +436,13 @@ static void fields(const struct fat_dirent *e, uint32_t codec, uint32_t *track, 
     *disc = tgp->disc > 255 ? 255 : tgp->disc;
 }
 
+/* A year as a byte that sorts alike (mklib.py's year_key): before 1800 as 1800, after 2053 as
+ * 2053, none (0) last */
+static uint8_t year_key(uint32_t y)
+{
+    return !y ? 255 : y < 1800 ? 1 : y > 2053 ? 254 : (uint8_t)(y - 1799);
+}
+
 /* The fingerprint of the files (docs/LIBRARY.md): two sums of a hash of each file's volume (its
  * serial), first cluster, size, last write and codec, in any order; in the header (+40, +44).
  * The same files: nothing to do (the update ends after the count) */
@@ -516,7 +526,8 @@ static int scan_cb(const struct fat_dirent *e, void *ctx)
     put_le16(r + 34, aid);
     put_le16(r + 36, alid);
     gmark[gid / 8] |= (uint8_t)(1 << (gid % 8));
-    trk[b.n] = (struct bt){ (uint16_t)aid, (uint16_t)alid, (uint16_t)track, (uint8_t)disc, 0 };
+    trk[b.n] = (struct bt){ (uint16_t)aid, (uint16_t)alid, (uint16_t)track, (uint8_t)disc,
+                            year_key(year) };
     if (T0 + b.strs + 4096 >= HALF - REC * (b.n + 1)) {
         b.err = LB_EFULL;
         return 1;
@@ -661,6 +672,79 @@ static int cmp_track(uint32_t x, uint32_t y)
     if (r[32] != s[32])
         return r[32] < s[32] ? -1 : 1;
     return le32(r) < le32(s) ? -1 : le32(r) > le32(s);
+}
+
+/* The second sort (album_years): by album artist, the album's year, then the first sort's place
+ * (in track: the album's name, disc, number... already in it) */
+static int cmp_year(uint32_t x, uint32_t y)
+{
+    const struct bt *p = &trk[x], *q = &trk[y];
+    if (rank_a[p->aa] != rank_a[q->aa])
+        return rank_a[p->aa] < rank_a[q->aa] ? -1 : 1;
+    if (p->yk != q->yk)
+        return p->yk < q->yk ? -1 : 1;
+    return p->track < q->track ? -1 : p->track > q->track;
+}
+
+static int same_album(uint32_t i, uint32_t j)
+{
+    return trk[i].aa == trk[j].aa && trk[i].album == trk[j].album;
+}
+
+/* After the first sort: each track's yk set to its album's (the lowest: its year, as in ALBS),
+ * its place into track; then the second sort, an artist's albums by year (then by name) */
+static void album_years(uint32_t n)
+{
+    for (uint32_t k = 0, e; k < n; k = e) {
+        uint8_t y = 255;
+        for (e = k; e < n && same_album(order[k], order[e]); e++)
+            if (trk[order[e]].yk < y)
+                y = trk[order[e]].yk;
+        for (uint32_t j = k; j < e; j++) {
+            trk[order[j]].yk = y;
+            trk[order[j]].track = (uint16_t)j;
+        }
+    }
+    hsort(order, n, cmp_year);
+}
+
+/* ALBN: the albums by name (their names' ranks), equal names in ALBS's order. A counting sort
+ * over the ranks, the albums found again from the tracks in TRKS's order: ALW places at a time
+ * written (in the TRKS window's cache, free after it) */
+#define ALW 8192u
+static uint16_t *const acnt = (uint16_t *)(HR + 0x48000);           /* a start per rank */
+static uint16_t *const awin = (uint16_t *)(HR + 0x48000 + 2 * MAX_NAMES);
+_Static_assert(4 * MAX_NAMES <= 512 * CACHE && 2 * ALW <= 2 * MAX_NAMES, "ALBN past the cache");
+static uint32_t alb_ranks;                      /* the album names: their ranks' count */
+
+static int write_albn(uint32_t n, uint32_t nalb, uint32_t albn)
+{
+    for (uint32_t w = 0; w < nalb; w += ALW) {
+        for (uint32_t r = 0; r < alb_ranks; r++)
+            acnt[r] = 0;
+        for (uint32_t k = 0; k < n; k++)
+            if (!k || !same_album(order[k], order[k - 1]))
+                acnt[rank_p[trk[order[k]].album]]++;
+        uint32_t s = 0;
+        for (uint32_t r = 0; r < alb_ranks; r++) {
+            uint32_t c = acnt[r];
+            acnt[r] = (uint16_t)s;
+            s += c;
+        }
+        if (s != nalb)
+            return LB_EIO;
+        for (uint32_t k = 0, a = 0; k < n; k++)
+            if (!k || !same_album(order[k], order[k - 1])) {
+                uint32_t p = acnt[rank_p[trk[order[k]].album]]++;
+                if (p >= w && p < w + ALW)
+                    awin[p - w] = (uint16_t)a;
+                a++;
+            }
+        uint32_t m = nalb - w < ALW ? nalb - w : ALW;
+        if (put(2, albn + 2 * w, (const uint8_t *)awin, 2 * m))
+            return LB_EIO;
+    }
+    return 0;
 }
 
 static uint32_t trks;                           /* TRKS's offset in the half */
@@ -872,11 +956,15 @@ static int write_index(struct lb_result *res)
     for (uint32_t i = 0; i < n; i++)
         mark[trk[i].album / 8] |= (uint8_t)(1 << (trk[i].album % 8));
     stage(LB_SORT, 150, 150);
-    rank_names(mark, rank_p, 0);
-    stage(LB_SORT, 300, 700);
+    alb_ranks = rank_names(mark, rank_p, 0);
+    stage(LB_SORT, 300, 600);
     for (uint32_t i = 0; i < n; i++)
         order[i] = (uint16_t)i;
     hsort(order, n, cmp_track);
+    if (b.err)
+        return b.err;
+    stage(LB_SORT, 900, 100);
+    album_years(n);
     if (b.err)
         return b.err;
     for (uint32_t id = 0; id < b.names; id++) {         /* index to name, for ARTS and GENS */
@@ -890,7 +978,7 @@ static int write_index(struct lb_result *res)
     stage(LB_WRITE, 0, 350);
     trks = (T0 + b.strs + 3) & ~3u;
     uint32_t albs = trks + 36 * n;
-    if (albs + 16 * n >= HALF - REC * n)
+    if (albs + 18 * n + 4 >= HALF - REC * n)
         return LB_EFULL;
     uint32_t nalb = 0, first = 0, year = 0, npairs = 0, gseen[16], ng = 0;
     for (uint32_t i = 0; i < nart; i++)
@@ -988,9 +1076,12 @@ static int write_index(struct lb_result *res)
         if (sprog(k0 + m, n))
             return b.err;
     }
+    uint32_t albn = albs + 16 * nalb, arts = (albn + 2 * nalb + 3) & ~3u, gens = arts + 8 * nart,
+             galb = gens + 12 * ngen;
+    if (write_albn(n, nalb, albn))
+        return LB_EIO;
     for (uint32_t c = 0; c < CACHE; c++)
         ctag[c] = 0xffffffff;
-    uint32_t arts = albs + 16 * nalb, gens = arts + 8 * nart, galb = gens + 12 * ngen;
     for (uint32_t i = 0; i < nart; i++) {
         uint8_t a[8];
         put_le32(a, noff[art_name[i]]);
@@ -1099,11 +1190,11 @@ static int write_index(struct lb_result *res)
     }
     uint32_t len = vols + 12 * nvol;
     /* the section table */
-    static const char ids[] = "VOLSSTRSTRKSARTSALBSGENSGALBSONGCLUS";
-    const uint32_t off[NSEC] = { vols, T0, trks, arts, albs, gens, galb, song, clus },
+    static const char ids[] = "VOLSSTRSTRKSARTSALBSGENSGALBSONGCLUSALBN";
+    const uint32_t off[NSEC] = { vols, T0, trks, arts, albs, gens, galb, song, clus, albn },
                    sz[NSEC] = { 12 * nvol, b.strs, 36 * n, 8 * nart, 16 * nalb, 12 * ngen,
-                                2 * ngalb, 4 * n, 8 * n },
-                   cn[NSEC] = { nvol, b.names, n, nart, nalb, ngen, ngalb, n, n };
+                                2 * ngalb, 4 * n, 8 * n, 2 * nalb },
+                   cn[NSEC] = { nvol, b.names, n, nart, nalb, ngen, ngalb, n, n, nalb };
     uint8_t h[T0];
     __builtin_memcpy(h, "NWLI", 4);
     put_le32(h + 4, 1);
@@ -1239,8 +1330,9 @@ int lib_build(const struct lb_hooks *h, struct lb_result *res)
     if (keeping)
         log_printf("library: the card %08x not readable: its tracks kept as they are", old_card);
     fp_a = fp_b = 0;
+    /* (an index without ALBN, made before 0.107: written again, its artists' albums by year) */
     if (!walk(1) && b.old && b.total == old_n && fp_a == old_a && fp_b == old_b &&
-        (fp_a || fp_b)) {
+        (fp_a || fp_b) && lib_count(LIB_ALBUMS_BY_NAME)) {
         log_printf("library: no change (%u tracks, the same fingerprint)", b.total);
         b.n = b.reused = b.total;               /* (nothing written: the index in use stays) */
         res->artists = lib_count(LIB_ARTISTS);

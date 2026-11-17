@@ -68,6 +68,11 @@ def sort_key(s, artist=False):
     return k
 
 
+def year_key(y):
+    """libbuild.c's year_key: a year as a byte, before 1800 as 1800, after 2053 as 2053, none last"""
+    return 255 if not y else 1 if y < 1800 else 254 if y > 2053 else y - 1799
+
+
 def str_order(s, artist=False):
     """The order of strings: their keys, then their bytes; the empty string last"""
     return (s == "", sort_key(s, artist), s.encode("utf-8", "surrogatepass"))
@@ -126,8 +131,14 @@ def build(tracks, volumes):
         t["aa"] = t["albumartist"] or t["artist"]
     artists = sorted({t["aa"] for t in tracks}, key=lambda s: str_order(s, True))
     a_index = {a: i for i, a in enumerate(artists)}
-    albums = sorted({(t["aa"], t["album"]) for t in tracks},
-                    key=lambda k: (a_index[k[0]], str_order(k[1])))
+    first_year = {}                             # an album's year: its tracks' lowest (not 0)
+    for t in tracks:
+        k = (t["aa"], t["album"])
+        if t["year"] and (k not in first_year or t["year"] < first_year[k]):
+            first_year[k] = t["year"]
+    albums = sorted({(t["aa"], t["album"]) for t in tracks},     # an artist's: by year, name
+                    key=lambda k: (a_index[k[0]], year_key(first_year.get(k, 0)),
+                                   str_order(k[1])))
     al_index = {k: i for i, k in enumerate(albums)}
     genres = sorted({t["genre"] for t in tracks}, key=str_order)
     g_index = {g: i for i, g in enumerate(genres)}
@@ -165,6 +176,8 @@ def build(tracks, volumes):
         ar_count[ar] = ar_count.get(ar, 0) + 1
         albs += struct.pack("<IIHHHH", st.ref(name), al_first[i], al_count[i], ar,
                             al_year.get(i, 0), 0)
+    albn = sorted(range(len(albums)), key=lambda i: (str_order(albums[i][1]), i))
+    albns = b"".join(struct.pack("<H", i) for i in albn)
     arts = b"".join(struct.pack("<IHH", st.ref(a), ar_first[i], ar_count[i])
                     for i, a in enumerate(artists))
     g_albums = {g: sorted({al_index[(t["aa"], t["album"])] for t in tracks if t["genre"] == g})
@@ -184,7 +197,8 @@ def build(tracks, volumes):
 
     sections = [(b"VOLS", vols, 12), (b"STRS", bytes(st.blob), 0), (b"TRKS", trks, 36),
                 (b"ARTS", arts, 8), (b"ALBS", albs, 16), (b"GENS", gens, 12),
-                (b"GALB", galb, 2), (b"SONG", songs, 4), (b"CLUS", clu, 8)]
+                (b"GALB", galb, 2), (b"SONG", songs, 4), (b"CLUS", clu, 8),
+                (b"ALBN", albns, 2)]
     at = 16 + 16 * len(sections)
     table, body = b"", b""
     for sid, data, size in sections:
@@ -196,7 +210,7 @@ def build(tracks, volumes):
     if len(half) > HALF:
         raise ValueError(f"the index takes {len(half)} bytes: more than {HALF}")
     return half, dict(tracks=tracks, artists=artists, albums=albums, genres=genres,
-                      g_albums=g_albums, song=song, clus=clus, volumes=volumes, al_first=al_first, al_count=al_count,
+                      g_albums=g_albums, song=song, albn=albn, clus=clus, volumes=volumes, al_first=al_first, al_count=al_count,
                       al_year=al_year, ar_first=ar_first, ar_count=ar_count, a_index=a_index,
                       g_index=g_index, al_index=al_index)
 
@@ -229,6 +243,8 @@ def expect_lines(t):
             k["contig"], k["cluster"], k["size"], k["mtime"])))
     for i, k in enumerate(t["song"]):
         out.append(f"song\t{i}\t{k}")
+    for i, k in enumerate(t["albn"]):
+        out.append(f"albn\t{i}\t{k}")
     for i, k in enumerate(t["clus"]):
         out.append(f"clus\t{i}\t{t['tracks'][k]['vol']}\t{t['tracks'][k]['cluster']}\t{k}")
     for v in sorted(set(t["volumes"]) | {k["vol"] for k in t["tracks"]}):
@@ -271,7 +287,7 @@ def views(t, card_in):
             for a in range(nal)]
     year = [t["al_year"].get(a, 0) for a in range(nal)]
     v = {}
-    v[(LV_ALBUMS, 0)] = [a for a in range(nal) if avis[a]]
+    v[(LV_ALBUMS, 0)] = [a for a in t["albn"] if avis[a]]
     v[(LV_ARTISTS, 0)] = []
     for r in range(len(t["artists"])):
         al = [a for a in range(t["ar_first"][r], t["ar_first"][r] + t["ar_count"][r]) if avis[a]]
