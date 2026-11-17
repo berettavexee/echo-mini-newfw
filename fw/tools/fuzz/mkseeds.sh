@@ -107,7 +107,20 @@ if [ -n "$M" ]; then
     i=$((i + 1)); ff -ss 20 -t 6 -i "$f" -map 0:a -c copy "$O/m4a/m$i.m4a"
   done
 fi
+# MULE (OUTDIR/mule): mule-audio's mule-enc when on the PATH, 3 s at several qualities (VBR
+# from about 60 to 200 kb/s), a transient-rich source (short blocks), silence and a mono source
+mkdir -p "$O/mule"
+if command -v mule-enc >/dev/null; then
+  ff $(src 44100 440 3) -ac 2 -c:a pcm_s16le "$O/mule/in.wav"
+  ff -f lavfi -i "anoisesrc=r=44100:d=3:a=0.3,volume='if(lt(mod(t,0.25),0.02),1,0.05)':eval=frame" \
+     -ac 2 -c:a pcm_s16le "$O/mule/clicks.wav"
+  ff -f lavfi -i "anullsrc=r=44100:cl=stereo" -t 2 -c:a pcm_s16le "$O/mule/silence.wav"
+  ff $(src 44100 660 3) -ac 1 -c:a pcm_s16le "$O/mule/mono.wav"
+  for q in 0 -6 -12 -18; do mule-enc --quiet -q $q -t TITLE=seed "$O/mule/in.wav" "$O/mule/syn$q.mule" >/dev/null; done
+  for w in clicks silence mono; do mule-enc --quiet -q -9 "$O/mule/$w.wav" "$O/mule/$w.mule" >/dev/null; done
+  rm -f "$O"/mule/*.wav
+fi
 for f in "$O"/vorbis/* "$O"/opus/* "$O"/mp3/* "$O"/flac/*; do
   head -c 40000 "$f" > "$f.t" && mv "$f.t" "$f"
 done
-ls -l "$O/vorbis" "$O/opus" "$O/mp3" "$O/m4a" "$O/flac" "$O/alac" "$O/mpc" "$O/wv"
+ls -l "$O/vorbis" "$O/opus" "$O/mp3" "$O/m4a" "$O/flac" "$O/alac" "$O/mpc" "$O/wv" "$O/mule"

@@ -197,7 +197,7 @@ static coef_t coef_value(int64_t k, const band_scale *bs)
 #ifdef MULE_FIXED
     int64_t v = k * bs->mant;
     if (bs->sh <= 0)
-        v <<= -bs->sh;
+        v *= (int64_t)1 << -bs->sh;             /* (0 with valid q and a; never a shift of v < 0) */
     else if (bs->sh < 63)
         v = (v + ((int64_t)1 << (bs->sh - 1))) >> bs->sh;
     else
@@ -544,6 +544,10 @@ static void decode_frame(dec_t *d, sample_t *out)
                 int r = signed_val(d, s);
                 int pred = floor_div(alpha * d->qprev[c][b] + (32 - alpha) * left, 32);
                 q[b] = pred + r;
+                if (q[b] < MULE_QMIN || q[b] > MULE_QMAX) {   /* not a valid stream (spec 5.1) */
+                    d->err = 1;
+                    return;
+                }
                 left = q[b];
                 rprev = r;
             }
@@ -555,6 +559,10 @@ static void decode_frame(dec_t *d, sample_t *out)
                 int dv = signed_val(d, s);
                 int ref = mode ? d->aprev[c][b] : (b ? a[b - 1] : d->aprev[c][0]);
                 a[b] = ref + dv;
+                if (a[b] < 0 || a[b] > MULE_AMAX) {           /* not a valid stream (spec 5.2) */
+                    d->err = 1;
+                    return;
+                }
             }
             memcpy(d->aprev[c], a, sizeof a);
             /* coefficients */

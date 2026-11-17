@@ -4975,4 +4975,23 @@ Demande : intégrer au firmware le décodeur du projet `mule-audio` (codec avec 
 
 **Tests** : `mktestset.py` encode le MULE avec `mule-enc` (outils de `mule-audio` dans le PATH ; sinon ignoré) et écrit ses tags (le paquet `MULETags` reconstruit, les pages renumérotées et leur CRC recalculé) ; le MULE entre dans les groupes formats, tags et pochettes. `mule-exact` : la sortie exacte au bit près contre `mule-dec -x -H` (le décodeur en virgule fixe sur PC avec la FFT du modèle HIFIACC de l'émulateur : FFT exacte en double, arrondie, sans mise à l'échelle). `mule-seek` : les recherches de `wv-seek` (+20 s, −10 s, la reprise 2 s avant). Pas dans `set-ci` (la CI n'a pas l'encodeur).
 
-**Charge** : estimée à environ 40 millions d'instructions par seconde (QEMU, FFT logicielle ; environ 45 MHz avec HIFIACC) ; les chiffres de l'émulateur ne valent rien pour cela (§156) : à mesurer sur l'appareil.
+**Charge** : environ 40 millions d'instructions par seconde sous QEMU en FFT logicielle, environ 33 millions avec la FFT sur HIFIACC. Au rythme mesuré sur le cœur B (2,65 à 3,4 cycles par instruction, §52 et §102), cela donne **environ 90 à 110 MHz** ; une première estimation, faite avec 1,3 à 1,5 cycle par instruction (« 40 à 45 MHz »), était fausse. Les chiffres de l'émulateur ne valent rien pour cela (§156) : à mesurer sur l'appareil.
+
+## 160. MULE : robustesse (fuzzing) et outils d'encodage (branche `Mule`, 2026-11-17)
+
+Demande : la robustesse du décodeur MULE avant toute diffusion de fichiers, puis un outil d'encodage calqué sur `opusenc`, avec le calcul du ReplayGain.
+
+**Fuzzing** (`docs/FUZZING.md`) : nouvelle cible `mule` du banc `fw/tools/fuzz` (`codec_mule.c` et le décodeur en virgule fixe, FFT logicielle). Chaque entrée est décodée, puis décodée de nouveau après une recherche à 1,5 s, pour exercer la reprise sur paquet clé. Le banc ajoute aussi MULE au fuzzing des tags (`T_TAGS`), et `mkseeds.sh` fabrique 7 graines MULE avec `mule-enc`.
+
+**Un défaut, dans la syntaxe du flux** : les allocations et les énergies des bandes sont codées en différences, et rien n'en bornait la somme. Un flux endommagé donnait une allocation négative, donc un indice de modèle négatif : le modèle était lu **et mis à jour** hors de son tableau, une écriture mémoire hors bornes sur le cœur B. Les énergies hors bornes donnaient en plus des décalages de milliers de bits. Le défaut est d'abord apparu sur le PC (`mule-dec` sous ASan et UBSan, 4 500 fichiers altérés dans chacun de ses trois modes), puis sur cette cible, où une exécution sur quatre plantait (environ 260 000 plantages en 30 minutes sur 8 instances, non enregistrés : le dossier parent manquait).
+
+**Correction** (mule-audio `be7318b`, copiée dans `third_party/mule`) : un flux valide a toujours une allocation entre 0 et 47 et une énergie entre −100 et 20 (les bornes de l'encodeur) ; le décodeur rejette désormais le paquet sinon. La règle est inscrite dans la spécification (§5.1, §5.2), sans changer aucun flux produit par l'encodeur : `mule-exact` reste exact au bit près. Après correction : 549 287 exécutions en 30 minutes sur 8 instances, aucun plantage, aucun blocage ; 13 500 décodages de fichiers altérés sur le PC, aucune erreur.
+
+**Encodeur (mule-audio)** : le paquet de commentaires est maintenant réparti sur plusieurs pages Ogg. Au-delà de 65 025 octets (une pochette), l'encodeur débordait de sa table de segments.
+
+**Outils (mule-audio)** :
+- `mule-enc` reprend les options d'`opusenc` : `--bitrate` (une moyenne sur une bibliothèque, puisque le débit est variable), `--title`, `--artist`, `--comment`, `--picture`, `--discard-comments`… Il accepte l'entrée et la sortie standard, toute fréquence (rééchantillonnée à 44,1 kHz), le mono et plus de deux canaux (réduits en stéréo). Il recopie les tags et les pochettes d'un FLAC.
+- **ReplayGain 2.0** (ITU-R BS.1770-4, −18 LUFS) : il est mesuré sur la sortie **décodée** par le décodeur en virgule fixe, celle que joue le lecteur, et écrit en `REPLAYGAIN_TRACK_GAIN/PEAK`, que `tags.c` lit déjà dans tout fichier Ogg. La mesure suit celle de FFmpeg (`ebur128`) à 0,02 LU près.
+- `mule-gain -a` ajoute le gain d'album sans réencoder.
+
+**Charge** : l'estimation du §159 est corrigée (environ 90 à 110 MHz, et non 40 à 45) ; elle reste à mesurer sur l'appareil.

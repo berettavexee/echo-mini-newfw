@@ -751,7 +751,7 @@ def run(name, t, img, elf, tmp):
             w = os.path.join(tmp, dst.replace("/", "_") + ".wav")
             wav(w, int(src[4:]) if src[4:] else 3)
             src = os.path.join(tmp, dst.replace("/", "_"))
-            subprocess.run(["mule-enc", "-q", "-9", "-t", "TITLE=seek", w, src], check=True,
+            subprocess.run(["mule-enc", "--quiet", "-q", "-9", "-t", "TITLE=seek", w, src], check=True,
                            stdout=subprocess.DEVNULL)
         elif src.startswith("wv"):              # "wv30": a WavPack (-hh) of 30 s (wavpack)
             w = os.path.join(tmp, dst.replace("/", "_") + ".wav")

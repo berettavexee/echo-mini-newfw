@@ -18,6 +18,7 @@
 #define MULE_Q_RESET      (-40)
 #define MULE_A_RESET      20
 #define MULE_A0           9
+#define MULE_AMAX         47            /* allocations: 0 (noise) .. MULE_AMAX (spec 5.2) */
 #define MULE_KEY_FRAMES   40
 #define MULE_PACKET_MAX   8192
 #define MULE_PRE_SKIP     1024

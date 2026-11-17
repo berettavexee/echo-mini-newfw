@@ -259,6 +259,32 @@ Bench fixes made on the way: `fuzz_host.c` did not map the input ring at its pre
 it does now. `codec_mpc.c` defines `malloc`, `free` and `sprintf` for libmpcdec; the `mpc`
 target renames them in that file only (`build.sh`), as they recursed on the PC.
 
+## Results: MULE (branch `Mule`, November 2026)
+
+Target `mule` (`build.sh mule`): `codec_mule.c` with the fixed-point decoder of
+`third_party/mule`, its FFT in software (`ECHO_NO_HWFFT`); each input is decoded, then decoded
+again after a seek to 1.5 s (`seek_ms`, the end granule taken from the last page as core A does),
+which exercises the resynchronisation on a key packet. Seeds: `mkseeds.sh`'s MULE section
+(mule-audio's `mule-enc` on the PATH): 3 s at four qualities, clicks (short blocks), silence,
+mono. Eight instances for 30 minutes each:
+
+| Target | Runs | Corpus (per instance) | Crashes | Hangs |
+|---|---|---|---|---|
+| `mule`, decoder of mule-audio d484f40 | 1,025,189 | 35 to 42 | about 260,000 (not saved, below), one defect | 0 |
+| `mule` with the fix (mule-audio be7318b) | 549,287 | 39 to 48 | 0 | 0 |
+
+- **One defect, in the decoder's stream syntax**: the band allocations and energies are coded as
+  differences, and nothing bounded their sum. A damaged stream gave a negative allocation, so a
+  negative model index: the model was read **and updated** outside its table (memory written out
+  of bounds on core B). Out-of-range energies also gave shifts by thousands of bits. A valid stream
+  never leaves `0 <= a <= 47` and `-100 <= Q <= 20` (the encoder's limits); the decoder now
+  rejects the packet otherwise, a rule added to mule-audio's `spec/FORMAT.md` (5.1, 5.2) without
+  changing any stream the encoder makes (`mule-exact` still bit-exact). Found first on the PC
+  (mule-audio's `mule-dec` under ASan and UBSan, 4,500 mutated files in each of its three modes),
+  then by this target, where one run in four crashed on it.
+- The first campaign saved nothing: the instances were given `out_mule/iN` and `fuzz` creates
+  only the last level of the directory. Create the parent first.
+
 ## Limits
 
 - The PC build is 64-bit and uses the C versions of the ARM assembly macros and routines (Tremor,

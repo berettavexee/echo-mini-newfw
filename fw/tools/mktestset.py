@@ -120,7 +120,7 @@ def encode(kind, src, dst, rate, bits, seconds, tmp):
     elif kind == "wavpack":
         run("wavpack", "-q", "-y", "-hh", w, "-o", dst)
     elif kind == "mule":                        # 44.1 kHz stereo only (the format's)
-        run("mule-enc", "-q", "-9", "-t", "ENCODER=mktestset", w, dst)
+        run("mule-enc", "--quiet", "-q", "-9", "-t", "ENCODER=mktestset", w, dst)
     else:
         raise ValueError(kind)
 

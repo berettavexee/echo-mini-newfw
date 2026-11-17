@@ -5,7 +5,7 @@ in the mule-audio repository's `spec/FORMAT.md`): an MDCT codec (2048/256 blocks
 stereo) with per-band energies, explicit allocation, 8-state trellis-coded quantization and
 adaptive rANS coding, in Ogg (`MULEHead`, `MULETags`, then audio packets).
 
-Copied unmodified from mule-audio, commit d484f40 (`core/`): only the decoder's files.
+Copied unmodified from mule-audio, commit be7318b (`core/`): only the decoder's files.
 
 | File | Content |
 |---|---|
