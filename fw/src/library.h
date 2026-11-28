@@ -12,7 +12,8 @@ struct lib_io {
     void *ctx;
 };
 
-enum { LIB_ARTISTS, LIB_ALBUMS, LIB_GENRES, LIB_TRACKS, LIB_COUNTS };
+/* LIB_ALBUMS_BY_NAME: ALBN's entries, the albums' count, or 0 (an index made before 0.107) */
+enum { LIB_ARTISTS, LIB_ALBUMS, LIB_GENRES, LIB_TRACKS, LIB_ALBUMS_BY_NAME, LIB_COUNTS };
 
 struct lib_artist { uint32_t name, first_album, albums; };
 struct lib_album { uint32_t name, first_track, tracks, artist, year; };
@@ -34,6 +35,7 @@ int lib_artist(uint32_t i, struct lib_artist *a);
 int lib_album(uint32_t i, struct lib_album *a);
 int lib_genre(uint32_t i, struct lib_genre *g);
 int lib_genre_album(const struct lib_genre *g, uint32_t k, uint32_t *album);  /* its k-th */
+int lib_album_by_name(uint32_t i, uint32_t *album);     /* the i-th album by its name */
 int lib_song(uint32_t i, uint32_t *track);      /* the i-th track by title */
 int lib_track(uint32_t i, struct lib_track *t);
 int lib_volume(uint32_t i, uint32_t *volume, uint32_t *serial, uint32_t *tracks);

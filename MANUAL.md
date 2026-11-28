@@ -183,9 +183,10 @@ then the one before), shown as a big letter in the middle of the screen. On rele
 shows again, the first row of that letter at the top. A list held to its end stops on its
 last row (from the last row to the first only by a press). The letters follow each list's
 order: in the library an artist's "The" is skipped ("The Beatles" under B), an accented letter
-counts as its base letter (É under E), and the Albums list, in its artists' order, goes by the
-artist's initial; digits and signs come first, as "#". The tracks of an album, the years and
-the play queue go a screen at a time.
+counts as its base letter (É under E), the Albums list goes by the album's initial (an album's
+"The" is kept: "The White Album" under T), the albums of a genre or a year, in their artists'
+order, by the artist's initial; digits and signs come first, as "#". The tracks of an album,
+an artist's albums, the years and the play queue go a screen at a time.
 
 PLAY held takes the whole tree, up to 4,000 folders with tracks and 8 levels of folders (a
 folder of more than about 550 tracks is cut). After a power off, the player resumes a track
@@ -199,8 +200,8 @@ USB session in which the computer wrote); with no index yet, it says so.
 
 | List | What it shows |
 |---|---|
-| Artists | the album artists (the artist when an album has none), then their albums (with their year), then the tracks |
-| Albums | all the albums, "album - artist", then the tracks |
+| Artists | the album artists (the artist when an album has none), then their albums by year, the oldest first (with their year; the same year by name, no year last), then the tracks |
+| Albums | all the albums by name, "album - artist" (the same name by artist), then the tracks |
 | Years | the years of the albums ("Unknown year" last), then their albums, then the tracks |
 | Genres | the genres, then their albums, then the tracks |
 | All songs | every track by its title, "title - artist" |
@@ -212,6 +213,10 @@ artist (all their albums), a year, a genre (the albums of that genre), or a line
 the library (Artists, Albums, Years and Genres: the whole library in that order; All songs: by
 title); in order, or anywhere in it when shuffle is on. After a power off, the player resumes
 the track, and the browser shows the library's list again.
+
+An index built before 0.107 lists the albums in their artists' order, and an artist's albums by
+name, until the next update of the library (Settings, Library), which builds it again (without
+reading the tags again: a few seconds).
 
 - The tracks of the microSD card show only when the card the library was built with is in.
   When another card is in (or the library was made without one), the first line says **SD card

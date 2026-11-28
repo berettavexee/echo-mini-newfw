@@ -5,10 +5,11 @@
 #include "library.h"
 
 #define HALF   (4u << 20)
-#define NSECT  9
-enum { S_VOLS, S_STRS, S_TRKS, S_ARTS, S_ALBS, S_GENS, S_GALB, S_SONG, S_CLUS };
-static const char sect_id[] = "VOLSSTRSTRKSARTSALBSGENSGALBSONGCLUS";  /* 4 bytes each */
-static const uint8_t sect_size[NSECT] = { 12, 0, 36, 8, 16, 12, 2, 4, 8 };
+#define NSECT  10
+enum { S_VOLS, S_STRS, S_TRKS, S_ARTS, S_ALBS, S_GENS, S_GALB, S_SONG, S_CLUS, S_ALBN };
+static const char sect_id[] = "VOLSSTRSTRKSARTSALBSGENSGALBSONGCLUSALBN";  /* 4 bytes each */
+static const uint8_t sect_size[NSECT] = { 12, 0, 36, 8, 16, 12, 2, 4, 8, 2 };
+#define NEEDED ((1 << S_ALBN) - 1)              /* ALBN: since 0.107, optional (else 0) */
 
 static struct {
     struct lib_io io;
@@ -205,8 +206,10 @@ int lib_open(const struct lib_io *io)
                 found |= 1 << k;
             }
     }
-    if (found != (1 << NSECT) - 1 || !lib.len[S_STRS])
+    if ((found & NEEDED) != NEEDED || !lib.len[S_STRS])
         return -2;
+    if (lib.n[S_ALBN] != lib.n[S_ALBS])         /* (an index before 0.107: none) */
+        lib.n[S_ALBN] = 0;
     lib.open = 1;
     return 0;
 }
@@ -216,7 +219,8 @@ uint32_t lib_count(int what)
     if (!lib.open)
         return 0;
     return what == LIB_ARTISTS ? lib.n[S_ARTS] : what == LIB_ALBUMS ? lib.n[S_ALBS] :
-           what == LIB_GENRES ? lib.n[S_GENS] : what == LIB_TRACKS ? lib.n[S_TRKS] : 0;
+           what == LIB_GENRES ? lib.n[S_GENS] : what == LIB_TRACKS ? lib.n[S_TRKS] :
+           what == LIB_ALBUMS_BY_NAME ? lib.n[S_ALBN] : 0;
 }
 
 /* entry i of section k into b (its size): 0, or -1 out of range */
@@ -273,6 +277,15 @@ int lib_genre_album(const struct lib_genre *g, uint32_t k, uint32_t *album)
 {
     uint8_t b[2];
     if (k >= g->albums || entry(S_GALB, g->first + k, b))
+        return -1;
+    *album = le16(b);
+    return *album < lib.n[S_ALBS] ? 0 : -1;
+}
+
+int lib_album_by_name(uint32_t i, uint32_t *album)
+{
+    uint8_t b[2];
+    if (entry(S_ALBN, i, b))
         return -1;
     *album = le16(b);
     return *album < lib.n[S_ALBS] ? 0 : -1;

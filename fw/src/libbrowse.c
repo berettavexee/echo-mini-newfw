@@ -363,9 +363,10 @@ const struct entry *libv_ent(int i)
 }
 
 /* The folded first character row i is sorted by (libbuild.c), for the fast scroll's letters
- * (§155): an artist's name (without "The "), a genre's, an album's artist (the albums are in
- * their artists' order), a song's title (else its file name); 0xffff: none (sorted last); -1:
- * a list not sorted by a name (the top, years, an artist's albums, an album's tracks) */
+ * (§155): an artist's name (without "The "), a genre's, an album's in Albums (by name since
+ * 0.107, ALBN; else, an index before it, its artist's), an album's artist in a year or a genre
+ * (in their artists' order), a song's title (else its file name); 0xffff: none (sorted last);
+ * -1: a list not sorted by a name (the top, years, an artist's albums, an album's tracks) */
 int32_t libv_key(int i)
 {
     uint32_t id, ref = 0;
@@ -391,6 +392,11 @@ int32_t libv_key(int i)
         artist = 0;
         if (!lib_track(id, &t) && (lib_str(t.title, s, sizeof s) < 0 || !s[0]))
             ref = t.file;
+    } else if (cur_kind == LV_ALBUMS && lib_count(LIB_ALBUMS_BY_NAME)) {
+        struct lib_album al;
+        artist = 0;
+        if (!lib_album(id, &al))
+            ref = al.name;
     } else {
         struct lib_album al;
         struct lib_artist a;

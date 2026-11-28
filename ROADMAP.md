@@ -69,6 +69,7 @@ in a pause keeps the pause).
 | The main menu grouped with icons, USB inactive without the cable, System (Information, system screen, installer, loader mode) | 0.105 | §151-§152 |
 | WavPack (`.wv`): lossless and hybrid, every mode, 8 to 32 bits and floats, mono or stereo, APEv2 tags; libwavpack 5.9.0 with its decorrelation in Thumb-2 assembly; exact to the bit against FFmpeg; a file too heavy for core B (24/192 in high or very high) refused with its reason | 0.106 | §156-§157 |
 | Long lists scrolled faster: VOL held moves a row, then a screen after 1.5 s, then an initial after 3 s (a big letter shown, the library's sort followed, no wrap while held); BACK in a pause keeps the pause (the start of the track, or the track before) | 0.106 | §154-§155 |
+| The library's Albums list by album name (an index section `ALBN`; its fast scroll by the albums' initials); an artist's albums by year, the oldest first, then by name; an index of 0.106 built again at the next update | 0.107 | §159 |
 | Damaged Musepack and ALAC files cannot crash the decoders (found by fuzzing FLAC, ALAC and Musepack) | 0.105 | §146 |
 
 ## The rework (0.99r1-r37, merged in 0.100)
@@ -181,10 +182,10 @@ One line per version; the measurements are in `ETUDE.md`.
 
 ## To do
 
-- MULE (`.mule`, §159-§162): integrated, bit-exact in the emulator, format v5 only since §162;
-  on the device (test image 0.106mu2, §162): core B 53 MHz on average (67-80 MHz steps), no
+- MULE (`.mule`, §160-§163): integrated, bit-exact in the emulator, format v5 only since §163;
+  on the device (test image 0.106mu2, §163): core B 53 MHz on average (67-80 MHz steps), no
   underrun, seeks, tags and gapless right. The FAT errors reported after the 0.106mu1 and
-  0.106mu3 sessions were only the volume's dirty bit (`fsck.vfat`, §162).
+  0.106mu3 sessions were only the volume's dirty bit (`fsck.vfat`, §163).
 
 - Left from the rework (§97-§109):
   - the screens that stop the music (USB, install, sound card, system) still in loops of their

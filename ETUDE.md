@@ -4961,7 +4961,21 @@ Demande : le format restant le plus rapide à ajouter ; proposition écrite (Wav
 Publiée à la demande de l'utilisateur, les notes de version montrées avant la publication. Le code de l'image de test 0.105wv5 (WavPack, le défilement accéléré, BACK en pause, les icônes System et Play queue), après les essais sur l'appareil de 0.105i1 à i3 et wv1 à wv5 (« tout fonctionne ») ; seuls le numéro de version et la date changent. Contenu : §154 à §157.
 
 
-## 159. MULE, un codec avec perte fait pour le lecteur (branche `Mule`, 2026-11-17)
+## 159. La liste Albums par nom, les albums d'un artiste par année (2026-11-17)
+
+Demande : la liste Albums de la bibliothèque rangée par nom d'album, et non plus dans l'ordre des artistes ; puis, dans Artistes, les albums d'un artiste par année de sortie, puis par nom. Choix validés : le « The » d'un nom d'album gardé (« The White Album » sous T) ; les albums d'une année et d'un genre laissés dans l'ordre des artistes ; pas de réglage ; les lignes toujours « album - artiste ».
+
+**L'index** (`docs/LIBRARY.md`) : une section `ALBN` (2 octets par album : les numéros d'album triés par nom, à égalité dans l'ordre d'`ALBS`), le modèle de `SONG`. Un lecteur plus ancien l'ignore (les sections inconnues le sont depuis la version 1) ; un index de 0.106, sans elle, montre les albums dans l'ordre d'`ALBS`, et la mise à jour suivante le réécrit au lieu de conclure « no change » (les fiches reprises de l'index d'avant, sans relire les tags : quelques secondes).
+
+**L'ordre d'`ALBS`** : artiste, puis l'année de l'album (la plus petite des années non nulles de ses pistes, comme le champ année d'`ALBS`), puis le nom. L'année tient dans l'octet libre de l'entrée de 8 octets par piste en RAM : 1800 à 2053 exactes, avant 1800 comme 1800, après 2053 comme 2053, sans année en dernier (255). Le tri des pistes se fait en deux passes : la première comme avant (artiste, nom de l'album, disque, numéro, nom de fichier) ; puis chaque album reçoit la plus petite clé de ses pistes, et sa place de la première passe remplace le numéro de piste (qui ne sert plus) ; la seconde passe trie par artiste, clé d'année, place, en RAM seulement (aucune lecture de fiche, environ 500 000 comparaisons pour 18 000 pistes : de l'ordre de 0,1 s, contre 3 à 4 min pour une construction).
+
+**`ALBN` à la construction** : un tri par comptage sur les rangs des noms d'album (déjà calculés pour le tri des pistes), les albums retrouvés en parcourant les pistes dans l'ordre de `TRKS` ; 8 192 places écrites à la fois, dans le cache de la fenêtre de `TRKS`, libre à ce moment (au plus trois passes pour 24 576 albums).
+
+**À la lecture** (`libview.c`) : `.screenram` n'a plus que 1,7 Kio libres, pas assez pour une seconde table des albums visibles (3 Kio). Un compte des albums visibles par bloc de 64 dans l'ordre d'`ALBN` (768 octets) suffit : la i-ème ligne se trouve par une recherche dichotomique, puis la lecture d'au plus 64 entrées (un secteur). Le défilement rapide de la liste Albums suit l'initiale de l'album ; PLAY maintenu sur Albums joue la bibliothèque dans l'ordre des noms.
+
+**Tests** : le jeu d'essai de `library_test.c` gagne onze albums (Beatles de 1964 à 2000 et un sans année, deux « Greatest Hits » de deux artistes, « The White Album », « 1 », deux albums de Bach de 1721 et 1725 à égalité de clé, rangés par nom) ; `mklib.py` fait le même ordre et la même section (lignes `albn`, et la vue Albums dans l'ordre d'`ALBN`). Nouveau test d'émulateur `libb-oldidx` (image `ECHO_LIBBUILD`) : la section `ALBN` d'un index construit sur l'appareil renommée, la mise à jour suivante le réécrit (0 tags lus) et le compare à `mklib.py`. Pas d'image de test pour l'appareil (à la demande de l'utilisateur) : validé dans l'émulateur.
+
+## 160. MULE, un codec avec perte fait pour le lecteur (branche `Mule`, 2026-11-17)
 
 Demande : intégrer au firmware le décodeur du projet `mule-audio` (codec avec perte conçu pour le cœur B : MDCT 2048/256, quantification TCQ à 8 états, rANS, Ogg ; format v2), après sa mise en virgule fixe et ses mesures sous QEMU (`mule-audio/docs/PORT.md`, points 6 à 8). Proposition écrite acceptée, licence MIT, commit dans une branche `Mule`.
 
@@ -4975,9 +4989,9 @@ Demande : intégrer au firmware le décodeur du projet `mule-audio` (codec avec 
 
 **Tests** : `mktestset.py` encode le MULE avec `mule-enc` (outils de `mule-audio` dans le PATH ; sinon ignoré) et écrit ses tags (le paquet `MULETags` reconstruit, les pages renumérotées et leur CRC recalculé) ; le MULE entre dans les groupes formats, tags et pochettes. `mule-exact` : la sortie exacte au bit près contre `mule-dec -x -H` (le décodeur en virgule fixe sur PC avec la FFT du modèle HIFIACC de l'émulateur : FFT exacte en double, arrondie, sans mise à l'échelle). `mule-seek` : les recherches de `wv-seek` (+20 s, −10 s, la reprise 2 s avant). Pas dans `set-ci` (la CI n'a pas l'encodeur).
 
-**Charge** : environ 40 millions d'instructions par seconde sous QEMU en FFT logicielle, environ 33 millions avec la FFT sur HIFIACC. Mesurée sur l'appareil au §161 : **59 MHz** en moyenne, soit 1,5 à 1,8 cycle par instruction. (Une estimation intermédiaire de 90 à 110 MHz, faite avec les 2,65 à 3,4 cycles par instruction du MP3, §52 et §102, était fausse : ce rythme ne vaut pas pour ce décodeur.)
+**Charge** : environ 40 millions d'instructions par seconde sous QEMU en FFT logicielle, environ 33 millions avec la FFT sur HIFIACC. Mesurée sur l'appareil au §162 : **59 MHz** en moyenne, soit 1,5 à 1,8 cycle par instruction. (Une estimation intermédiaire de 90 à 110 MHz, faite avec les 2,65 à 3,4 cycles par instruction du MP3, §52 et §102, était fausse : ce rythme ne vaut pas pour ce décodeur.)
 
-## 160. MULE : robustesse (fuzzing) et outils d'encodage (branche `Mule`, 2026-11-17)
+## 161. MULE : robustesse (fuzzing) et outils d'encodage (branche `Mule`, 2026-11-17)
 
 Demande : la robustesse du décodeur MULE avant toute diffusion de fichiers, puis un outil d'encodage calqué sur `opusenc`, avec le calcul du ReplayGain.
 
@@ -4994,9 +5008,9 @@ Demande : la robustesse du décodeur MULE avant toute diffusion de fichiers, pui
 - **ReplayGain 2.0** (ITU-R BS.1770-4, −18 LUFS) : il est mesuré sur la sortie **décodée** par le décodeur en virgule fixe, celle que joue le lecteur, et écrit en `REPLAYGAIN_TRACK_GAIN/PEAK`, que `tags.c` lit déjà dans tout fichier Ogg. La mesure suit celle de FFmpeg (`ebur128`) à 0,02 LU près.
 - `mule-gain -a` ajoute le gain d'album sans réencoder.
 
-**Charge** : mesurée sur l'appareil au §161 (59 MHz en moyenne).
+**Charge** : mesurée sur l'appareil au §162 (59 MHz en moyenne).
 
-## 161. MULE sur l'appareil : premier essai (image de test 0.106mu1, 2026-11-18)
+## 162. MULE sur l'appareil : premier essai (image de test 0.106mu1, 2026-11-18)
 
 Image de test construite depuis la branche `Mule` (`83902e7`), avec la version `0.106mu1` posée dans une copie de travail séparée, sans commit ; `work/images/NEWFWMU1.IMG` et `fwmu1.elf`, poussée par `devsync`. Journal : `work/hwlog/2026-11-18_0.106mu1/`.
 
@@ -5011,13 +5025,13 @@ Image de test construite depuis la branche `Mule` (`83902e7`), avec la version `
 - recherches au bon endroit, ouverture en 30 à 40 ms ;
 - tous les tags lus : titre, artiste, album, numéro de piste, artiste de l'album, genre, année.
 
-**Charge du cœur B** (bilans du firmware, 436 s de lecture) : **58,8 MHz** en moyenne pondérée, 52 à 69 MHz selon le bilan (90 MHz sur un fragment d'une seconde après une recherche). Temps par palier : 100 MHz 76 %, 80 MHz 14 %, 50 MHz 6 %, 200 MHz 4 % (démarrages et recherches). C'est comparable à l'Opus (50 à 55 MHz) et environ deux fois le Vorbis (29 à 36 MHz). Avec les 33 à 39 millions d'instructions par seconde mesurés sous QEMU, cela fait 1,5 à 1,8 cycle par instruction ; l'estimation de 90 à 110 MHz du §159 est corrigée.
+**Charge du cœur B** (bilans du firmware, 436 s de lecture) : **58,8 MHz** en moyenne pondérée, 52 à 69 MHz selon le bilan (90 MHz sur un fragment d'une seconde après une recherche). Temps par palier : 100 MHz 76 %, 80 MHz 14 %, 50 MHz 6 %, 200 MHz 4 % (démarrages et recherches). C'est comparable à l'Opus (50 à 55 MHz) et environ deux fois le Vorbis (29 à 36 MHz). Avec les 33 à 39 millions d'instructions par seconde mesurés sous QEMU, cela fait 1,5 à 1,8 cycle par instruction ; l'estimation de 90 à 110 MHz du §160 est corrigée.
 
 **Ouvert** :
 - la mémoire lors des changements de piste, qui n'apparaît pas dans le journal ; reste l'avis de l'auditeur ;
 - la vérification du disque à la fin de `devsync` (lecture seule, via udisks) a signalé des **erreurs FAT**, rien n'étant réparé. Elle était propre juste avant, après la copie de l'album. Entre les deux, le baladeur a installé l'image, écrit ses propres fichiers (journal, file de lecture, reprise, bibliothèque) et servi de disque USB en lecture-écriture. Le décodeur MULE n'écrit rien : la piste est du côté du code FAT ou d'un débranchement pendant une écriture. Le détail est à relever avec `fsck.vfat -n` (droits root).
 
-## 162. MULE : le format v5 seul (images de test 0.106mu2 et 0.106mu3, 2026-11-23 à 2026-11-28)
+## 163. MULE : le format v5 seul (images de test 0.106mu2 et 0.106mu3, 2026-11-23 à 2026-11-28)
 
 Demande : suivre le décodeur de `mule-audio` jusqu'au format v5, figé le 22/11 (`mule-audio/docs/PORT.md`, §8 bis et §8 ter), le mesurer sur l'appareil, puis l'intégrer à `main`.
 
@@ -5028,7 +5042,7 @@ Demande : suivre le décodeur de `mule-audio` jusqu'au format v5, figé le 22/11
 
 Les modèles adaptatifs sont tassés (seules les `n − 1` entrées intérieures de chaque CDF), la recherche et la mise à jour compilées en ligne.
 
-**Taille** (`hifi_mule.elf`) : code et constantes **30,0 Kio** (33,9 en 0.106mu2), données **80,8 Kio** (83,3 ; 93 en v2 au §159), dont l'état, 40 Kio ; le paquet et le PCM inchangés.
+**Taille** (`hifi_mule.elf`) : code et constantes **30,0 Kio** (33,9 en 0.106mu2), données **80,8 Kio** (83,3 ; 93 en v2 au §160), dont l'état, 40 Kio ; le paquet et le PCM inchangés.
 
 **Tests** : `mule-exact` et `mule-seek` passent dans l'émulateur à chaque étape (exact au bit près contre `mule-dec -x -H`).
 
@@ -5037,7 +5051,7 @@ Les modèles adaptatifs sont tassés (seules les `n − 1` entrées intérieures
 - les 9 enchaînements sans blanc avec environ 520 ms en réserve ; recherches ouvertes en 43 à 47 ms ;
 - tags des 14 fichiers lus en 28 ms.
 
-| Charge du cœur B | 0.106mu1 (v2, §161) | **0.106mu2 (v5)** |
+| Charge du cœur B | 0.106mu1 (v2, §162) | **0.106mu2 (v5)** |
 |---|---|---|
 | moyenne pondérée | 58,8 MHz | **52,6 MHz (−11 %)** |
 | par piste | 52 à 69 MHz | 50,2 à 53,3 MHz |
@@ -5047,4 +5061,4 @@ Les modèles adaptatifs sont tassés (seules les `n − 1` entrées intérieures
 
 Le palier de 100 MHz disparaît : la charge est celle de l'Opus (50 à 55 MHz aux paliers de 67 ou 80 MHz). La baisse suit celle des instructions sous QEMU (environ −15 % entre les décodeurs du 18/11 et du 23/11).
 
-**0.106mu3 (26/11)** : les modèles tassés et `-DMULE_DEC_V5_ONLY` (−2 % d'instructions), poussée sur l'appareil. Comme après la séance du §161, la vérification du disque à la fin de `devsync` a signalé des erreurs FAT. `fsck.vfat` (en root, 28/11) n'a trouvé que le bit « sale » du volume, levé quand il n'est pas démonté proprement, et l'a remis à zéro : aucune autre erreur, ni fichier ni table touchés. Les alertes du §161 et de cette séance s'expliquent ainsi ; rien ne vient du codec.
+**0.106mu3 (26/11)** : les modèles tassés et `-DMULE_DEC_V5_ONLY` (−2 % d'instructions), poussée sur l'appareil. Comme après la séance du §162, la vérification du disque à la fin de `devsync` a signalé des erreurs FAT. `fsck.vfat` (en root, 28/11) n'a trouvé que le bit « sale » du volume, levé quand il n'est pas démonté proprement, et l'a remis à zéro : aucune autre erreur, ni fichier ni table touchés. Les alertes du §162 et de cette séance s'expliquent ainsi ; rien ne vient du codec.

@@ -1038,6 +1038,32 @@ def lib_count(src):
     return len(json.load(open(os.path.join(src, "manifest.json")))) + 12
 
 
+def strip_albn(disk):
+    """NEWFWLIB.DAT made before 0.107: its ALBN section renamed (unknown, ignored), the CRCs set"""
+    import zlib
+    from fatimg import Volume
+    v = Volume(disk, VOL_SECTOR)
+    e = next(e for e in v.list() if e.name == "NEWFWLIB.DAT")
+    base = 512 * (v.heap + (e.cluster - 2) * v.spc)
+    v.f.close()
+    with open(disk, "r+b") as f:
+        f.seek(base)
+        h = bytearray(f.read(512))
+        act = struct.unpack_from("<I", h, 12)[0]
+        size = struct.unpack_from("<I", h, 20 + 8 * act)[0]
+        f.seek(base + 512 + act * (4 << 20))
+        half = bytearray(f.read(size))
+        ns = struct.unpack_from("<I", half, 8)[0]
+        at = next(16 + 16 * i for i in range(ns) if half[16 + 16 * i:20 + 16 * i] == b"ALBN")
+        half[at:at + 4] = b"OLDX"
+        struct.pack_into("<I", h, 24 + 8 * act, zlib.crc32(half))
+        struct.pack_into("<I", h, 508, zlib.crc32(h[:508]))
+        f.seek(base)
+        f.write(h)
+        f.seek(base + 512 + act * (4 << 20))
+        f.write(half)
+
+
 def lib_build_test(variant):
     def go(img, elf, tmp):
         IMG_FOR_DISK[0] = img
@@ -1069,6 +1095,15 @@ def lib_build_test(variant):
             if not re.search(rf"library: no change \({n} tracks, the same fingerprint\)", text):
                 fails.append("no change: not seen")
             fails += lib_compare(dump, disk, card, tmp, "no change")
+        if variant == "oldidx":                 # an index before 0.107 (no ALBN), the same
+            shutil.move(dump, disk)             # files: written again, not "no change"
+            strip_albn(disk)
+            whole += lib_boot(img, elf, disk, card, dump)
+            text = read_log(dump)
+            if "library: no change" in text or not re.search(
+                    rf"library: {n} tracks \(0 read, {n} from the index before\)", text):
+                fails.append(f"old index: not written again ({n} tracks from it)")
+            fails += lib_compare(dump, disk, card, tmp, "old index")
         if variant.startswith("cut"):           # a cut during a second build: the first kept
             shutil.move(dump, disk)
             first = os.path.join(tmp, "first.img")
@@ -1376,6 +1411,8 @@ TESTS.update({
     "libb-update": dict(custom=lib_build_test("update"), libcreate=True),
     # then the same files again: nothing read nor written (the fingerprint)
     "libb-nochange": dict(custom=lib_build_test("nochange"), libcreate=True),
+    # an index made before 0.107 (no ALBN): written again with the same files (0 tags read)
+    "libb-oldidx": dict(custom=lib_build_test("oldidx"), libcreate=True),
     # a cut during the second build (early, in the strings, late): the first index intact,
     # the volume clean; the next boot builds it
     **{f"libb-cut{n}": dict(custom=lib_build_test(f"cut{n}"), libcreate=True)

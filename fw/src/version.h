@@ -20,8 +20,8 @@
 #elif defined(ECHO_HWTEST)
 #define FW_VERSION "0.104hwt"           /* test build: accelerators against the software */
 #else
-#define FW_VERSION "0.106"
+#define FW_VERSION "0.106al1"
 #endif
-#define FW_DATE    "2026-11-15"
+#define FW_DATE    "2026-11-18"
 
 #endif

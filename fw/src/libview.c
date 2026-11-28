@@ -28,6 +28,7 @@ static uint8_t rvis[MAX_ARTISTS / 8] LV_RAM;
 static uint8_t gvis[MAX_GENRES / 8] LV_RAM;
 static uint16_t spre[MAX_TRACKS / 64] LV_RAM;   /* the shown before each block of 64 */
 static uint16_t apre[MAX_ALBUMS / 64] LV_RAM;
+static uint16_t npre[MAX_ALBUMS / 64] LV_RAM;   /* the same in ALBN's order (by name) */
 static uint16_t rpre[MAX_ARTISTS / 64] LV_RAM;
 static uint16_t gpre[MAX_GENRES / 64] LV_RAM;
 static uint16_t years[MAX_YEARS] LV_RAM;
@@ -36,7 +37,7 @@ static uint16_t list[MAX_LIST] LV_RAM;          /* the last list of a year or a 
 static struct {
     int ready, list_kind;
     uint32_t list_param, list_n;
-    uint32_t ntr, nal, nar, ngen, nyears;
+    uint32_t ntr, nal, nar, ngen, nyears, by_name;     /* by_name: ALBN there */
     uint32_t vis_songs, vis_albums, vis_artists, vis_genres;
 } lv;
 
@@ -211,6 +212,15 @@ static int setup(int card_in)
     }
     lv.vis_songs = prefix(svis, spre, lv.ntr);
     lv.vis_albums = prefix(avis, apre, lv.nal);
+    lv.by_name = lib_count(LIB_ALBUMS_BY_NAME) == lv.nal;
+    for (uint32_t k = 0, c = 0; lv.by_name && k < lv.nal; k++) {
+        uint32_t al;
+        if (k % 64 == 0)
+            npre[k / 64] = (uint16_t)c;
+        if (lib_album_by_name(k, &al))
+            return -1;
+        c += (uint32_t)bit(avis, al);
+    }
     lv.vis_artists = prefix(rvis, rpre, lv.nar);
     lv.vis_genres = prefix(gvis, gpre, lv.ngen);
     return 0;
@@ -223,6 +233,30 @@ int lv_setup(int card_in)
         return -1;
     lv.ready = 1;
     return 0;
+}
+
+/* The i-th album shown in ALBN's order (by name), or -1 */
+static int32_t nth_by_name(uint32_t i)
+{
+    uint32_t lo = 0, hi = (lv.nal + 63) / 64;
+    if (!hi)
+        return -1;
+    while (hi - lo > 1) {
+        uint32_t m = (lo + hi) / 2;
+        if (npre[m] <= i)
+            lo = m;
+        else
+            hi = m;
+    }
+    uint32_t c = npre[lo];
+    for (uint32_t k = 64 * lo; k < lv.nal && k < 64 * lo + 64; k++) {
+        uint32_t al;
+        if (lib_album_by_name(k, &al))
+            return -1;
+        if (bit(avis, al) && c++ == i)
+            return (int32_t)al;
+    }
+    return -1;
 }
 
 /* The albums of a year or a genre, into list (kept for the next calls) */
@@ -320,8 +354,8 @@ int lv_item(int kind, uint32_t param, uint32_t i, uint32_t *id)
     case LV_ARTISTS:
         p = nth_set(rvis, rpre, lv.nar, i);
         break;
-    case LV_ALBUMS:
-        p = nth_set(avis, apre, lv.nal, i);
+    case LV_ALBUMS:                             /* by name (else, an index before 0.107: */
+        p = lv.by_name ? nth_by_name(i) : nth_set(avis, apre, lv.nal, i);   /* ALBS's order) */
         break;
     case LV_GENRES:
         p = nth_set(gvis, gpre, lv.ngen, i);
