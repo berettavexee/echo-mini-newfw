@@ -336,6 +336,7 @@ static void menu_action(int m, int *scr)
         if (m == M_USB_RW || m == M_INSTALL || m == M_USB_RO) {
             libv_close();                       /* (NEWFWLIB.DAT too) */
             qf_forget();                        /* (and NEWFWQ.DAT) */
+            fav_load();                         /* the log file may have changed over USB */
             browser_top();                      /* the volume may have changed */
             q_clear();
         }
@@ -380,6 +381,7 @@ void ui_main(void)
     if (sd_present())
         /* the card mounted at once (0.99r26, ETUDE §106): */
         sd_open();
+    fav_load();                                  /* the user records in NEWFWLOG.TXT */
     resume_load();                              /* nothing plays yet; the language set */
     copy_name(path[0].name, T("Storage"), sizeof path[0].name);
     if (!depth && !dir_n)                       /* nothing saved: the top level (§149) */

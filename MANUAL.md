@@ -105,6 +105,7 @@ From top to bottom:
 | **BACK** | back to the start of the track; within its first 3 s, the track before (in shuffle: the one heard before). So a double press of BACK goes to the track before. In a pause, the track stays paused at its start (the track before: its length shows once it plays) |
 | **BACK held** | next play mode: in order → repeat all → repeat one → shuffle → in order. Shuffle plays every track of the queue once, in a random order, then another order |
 | **VOL+** / **VOL-** | volume up / down, 1 dB a step (held: repeats) |
+| **VOL+** / **VOL-** held with "Hold VOL to skip" | next / previous track once, or change volume if there is no track in that direction |
 | **VOL+ held, then VOL-** | seek mode (below) |
 | **MENU** | to the folder browser; the music goes on |
 | **MENU held** | main menu |
@@ -143,7 +144,7 @@ page), after a short silence: about 0.2 s (Vorbis) or 0.3 s (Opus).
 ## The folder browser
 
 The top level, "Files", lists **Library** (the music by its tags, below), **Internal memory**
-and **SD card** (the microSD card), each with an icon and, at the right in grey: the library's
+and **SD card** (the microSD card), then **Favourites**. At the right in grey: the library's
 tracks ("not built" before its first update), the free space of each volume, "no card" (the
 card's line greyed, nothing to open). The free space is counted when the library is updated
 (it takes well under a second) and kept across power-offs; it is not shown for a volume
@@ -172,6 +173,9 @@ plays, the browser shows its progress bar at the bottom.
 | **PLAY** on a folder | open it |
 | **PLAY held** on a folder | play everything under it, subfolders included, in order (also on "Internal memory" or "SD card") |
 | **PLAY** on a file | play the folder from this file, and go to the play screen |
+| **PLAY held** on a file | add or remove it from Favourites |
+| **PLAY** in Favourites | play the selected song and the rest of the favourites |
+| **PLAY held** on Favourites at the top level | play the whole favourites list |
 | **BACK** | up one folder; at the top level, the main menu |
 | **MENU** | to the play screen |
 | **MENU held** | main menu |
@@ -189,6 +193,13 @@ the play queue go a screen at a time.
 PLAY held takes the whole tree, up to 4,000 folders with tracks and 8 levels of folders (a
 folder of more than about 550 tracks is cut). After a power off, the player resumes a track
 played from a folder (PLAY on a file), not a queue made by PLAY held.
+
+**Favourites**: hold PLAY on a track in a folder or in the library to add or remove it. A heart
+marks a favourite when it is not playing. In Favourites, hold PLAY on a track to remove it, or
+press PLAY to start the list from that track. Favourites (up to 64) need a `NEWFWLOG.TXT` of at
+least 32 KiB; see [Persistence](docs/PERSISTENCE.md). Only the inserted card's favourites are
+shown, alongside the internal memory's. A list played from Favourites is kept in the play queue
+when `NEWFWQ.DAT` is available.
 
 ## The library
 
@@ -344,13 +355,15 @@ power off (except the sleep timer).
 | Battery | what the header shows of the battery: **icon**; **percent**; **time left**, the music left with the screen off, from full runs on battery (about 14.5 h), less 10 % for the screen and the keys: it is meant to be short of the real time rather than over it | icon |
 | Screen off after | 10 s, 30 s, 1 min, 2 min, 5 min, never | 30 s |
 | Brightness | 10 steps: 8, 12, 17, 23, 30, 39, 50, 63, 80, 100 % (even steps to the eye) | 100 % |
-| Track title | **tags**: the title, artist and album tags; **file name**: the file name and the folder | tags |
+| Track title | **tags**: the title, artist and album tags; **file name**: the file name and the folder on the play screen | tags |
+| File list | **track title**: show the title tag in folders and Favourites (not in the library lists); **file name**: show the file name. Missing title tags fall back to the file name | track title |
 | ReplayGain | **album**: the album gain, or the track gain when the file has no album gain; **track**: the track gain; **auto**: album, but track in shuffle; **off**: no gain. Limited by the peak tag, so that a track never clips | album |
 | ReplayGain preamp | -6 dB to +6 dB, added to the gain of tagged tracks (still limited by the peak) | 0 dB |
 | At power on | **resume playing**: opens the play screen and resumes the track; **resume paused**: opens the play screen with the track paused, PLAY starts it; **browser**: only the folder is shown | resume playing |
 | Sleep timer | off, 15, 30, 45, 60, 90 min; shows the minutes left. At the end the music fades out over 5 s, pauses, and the player powers off (it resumes paused there) | off |
 | Power off when idle | 5, 10, 20, 30 min, never: nothing played and no key for that long (not with the USB cable) | 10 min |
 | Swap VOL+ and VOL- | the volume keys of the play screen swapped (lists and seek unchanged) | no |
+| Hold VOL to skip | **yes**: while a track plays, hold VOL+ for next or VOL- for previous (about 0.6 s); **no**: held keys only change volume | yes |
 | Library (PLAY: update) | the tracks in the library's index, or **none**; PLAY updates it (below) | |
 | Restore the defaults | PLAY puts back all the defaults above, except the language | |
 

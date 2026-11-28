@@ -78,6 +78,10 @@ msgid "Queue: PLAY next, MENU add"
 msgstr ""
 
 #: src/browser.c
+msgid "Favourites"
+msgstr ""
+
+#: src/browser.c
 msgid "The queue is full"
 msgstr ""
 
@@ -93,6 +97,26 @@ msgstr ""
 #: src/browser.c
 #, c-format
 msgid "Added: %d tracks"
+msgstr ""
+
+#: src/browser.c
+msgid "Favourite added"
+msgstr ""
+
+#: src/browser.c
+msgid "Favourite removed"
+msgstr ""
+
+#: src/browser.c
+msgid "Favourites need NEWFWLOG.TXT (32 KiB)"
+msgstr ""
+
+#: src/browser.c
+msgid "The favourites list is full"
+msgstr ""
+
+#: src/browser.c
+msgid "Cannot save favourite"
 msgstr ""
 
 #: src/charge.c
@@ -651,6 +675,10 @@ msgid "Track title"
 msgstr ""
 
 #: src/settings.c
+msgid "File list"
+msgstr ""
+
+#: src/settings.c
 msgid "ReplayGain"
 msgstr ""
 
@@ -672,6 +700,11 @@ msgstr ""
 
 #: src/settings.c
 msgid "Swap VOL+ and VOL-"
+msgstr ""
+
+#. TRANSLATORS: holding either volume key skips to another track
+#: src/settings.c
+msgid "Hold VOL to skip"
 msgstr ""
 
 #. TRANSLATORS: the music library (artists, albums...): its index, PLAY updates it
@@ -751,6 +784,10 @@ msgstr ""
 
 #: src/settings.c
 msgid "tags"
+msgstr ""
+
+#: src/settings.c
+msgid "track title"
 msgstr ""
 
 #. TRANSLATORS: the minutes left before the sleep timer stops the music

@@ -242,6 +242,7 @@ static int q_open(int i, int chain)
         log_printf("clock: core A 200 MHz (a track's tags)");
     uint32_t t0 = ticks();
     const char *pp = perf_begin("tags");
+    browser_title_drain();
     if (prep.state == PREP_RUNNING)
         storage_drain();                        /* tags.c is not reentrant: the job ends first */
     int ahead = prep.state == PREP_READY && prep.idx == i && prep.f.cluster == f.cluster &&
@@ -393,6 +394,7 @@ void play_park_start(int i)
     hifi_sleep();
     if (i != q_cur) {
         const struct entry *e = q_ent(i);
+        browser_title_drain();
         if (prep.state == PREP_RUNNING)
             storage_drain();                    /* tags.c is not reentrant */
         prep.state = PREP_NONE;

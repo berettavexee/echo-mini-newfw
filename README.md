@@ -20,7 +20,7 @@ with gapless playback and ReplayGain.
   (about 3 minutes for 18,000 tracks, then seconds when nothing changed), the internal memory
   and the microSD card together.
 - **Play queue** kept on the internal memory: play next, add to the end, a screen to see it;
-  resumed after a power off.
+  resumed after a power off. Save individual tracks to Favourites and play them as a list.
 - **Interface**: one header on every screen (clock, what plays, play mode, volume, battery as an
   icon, a percent or the music left), a grouped main menu with icons, an Information page,
   screens drawn without flicker.
@@ -34,7 +34,7 @@ with gapless playback and ReplayGain.
 - **Robust**: a fault is recorded on the internal memory and shown at the next start; the HiFi
   core is restarted by itself after a fault or a hang (the track goes on); a watchdog restarts
   a frozen player.
-- **Not there (yet)**: equaliser, favourites, lyrics, covers.
+- **Not there (yet)**: equaliser, lyrics, covers.
 
 ## Before you install
 

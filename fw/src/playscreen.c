@@ -241,10 +241,28 @@ void draw_playing(int full)
  * play mode. Returns UI_*. */
 int play_key(const struct key_ev *e)
 {
+    static uint32_t vol_skip_start;
+    static int vol_skip_done;
     int k = e->key, ev = e->type;
-    if (key_is_vol(k))
-        volume((k == KEY_VOLUP) != !!cfg.swap_vol ? -2 : 2);
-    else if (k == KEY_PLAY && ev == EV_PRESS) {
+    if (key_is_vol(k)) {
+        uint32_t held = key_held_us(), start = ticks() - held;
+        if (ev == EV_REPEAT && cfg.long_vol && held >= 600000) {
+            /* Time is sampled twice, so allow a tick between the two reads. */
+            if (!vol_skip_done || (int32_t)(start - vol_skip_start) > 50000) {
+                int n = k == KEY_VOLUP ? q_next_index(q_cur, 1) : q_prev_index(q_cur);
+                if (n >= 0 && n != q_cur) {
+                    play_index(n);
+                    vol_skip_done = 1;
+                    vol_skip_start = start;
+                } else
+                    volume((k == KEY_VOLUP) != !!cfg.swap_vol ? -2 : 2);
+            }
+        } else {
+            if (ev == EV_REPEAT)
+                vol_skip_done = 0;
+            volume((k == KEY_VOLUP) != !!cfg.swap_vol ? -2 : 2);
+        }
+    } else if (k == KEY_PLAY && ev == EV_PRESS) {
         if (q_playing) {
             audio_pause(!audio_paused);
             resume_save_later();

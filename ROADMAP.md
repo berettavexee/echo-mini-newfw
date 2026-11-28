@@ -70,6 +70,7 @@ in a pause keeps the pause).
 | WavPack (`.wv`): lossless and hybrid, every mode, 8 to 32 bits and floats, mono or stereo, APEv2 tags; libwavpack 5.9.0 with its decorrelation in Thumb-2 assembly; exact to the bit against FFmpeg; a file too heavy for core B (24/192 in high or very high) refused with its reason | 0.106 | §156-§157 |
 | Long lists scrolled faster: VOL held moves a row, then a screen after 1.5 s, then an initial after 3 s (a big letter shown, the library's sort followed, no wrap while held); BACK in a pause keeps the pause (the start of the track, or the track before) | 0.106 | §154-§155 |
 | Damaged Musepack and ALAC files cannot crash the decoders (found by fuzzing FLAC, ALAC and Musepack) | 0.105 | §146 |
+| File-list titles, up to 64 persistent favourites, and optional long-VOL track skipping | local port on 0.106 | — |
 
 ## The rework (0.99r1-r37, merged in 0.100)
 
@@ -286,15 +287,13 @@ One line per version; the measurements are in `ETUDE.md`.
 - Music features of the stock firmware:
   - media library: done in 0.103 (§121-§129, the table above); left: the folders played with
     PLAY held could keep their queue in NEWFWQ.DAT too; one card at a time;
-  - favourites: add / remove a track, a list of them;
   - lyrics: synchronised `.lrc` files shown on the play screen;
   - folder jumping: at the end of a folder, go on with the next one;
   - key layouts: modes, volume on short or double press (swapped volume keys: 0.96).
 - Settings and system:
   - settings: a text file on the internal memory to set them from a computer (they are kept in
     the resume state's sector today, §81); a default play mode;
-  - an information screen: version, supported formats, free space on the internal memory and
-    the card;
+  - an information screen: done in 0.105 (§152, the table above);
   - delete a file from the browser (needs writing to FAT32 and exFAT: read only today);
   - format the internal memory or the card, reset the settings;
   - interface languages (done in 0.101, §112): a native review of the Japanese and Chinese
