@@ -225,13 +225,13 @@ $(BUILD)/hifi_wv.elf: $(WV_OBJS) $(BUILD)/wv/heap.o $(HDEPS)
 	  hifi/codec_wavpack.c $(WV_OBJS) $(HLDFLAGS) -Wl,-Map=$(BUILD)/hifi_wv.map -o $@
 	$(CROSS)size $@
 
-# MULE (mule-audio's codec, stream format v2): its fixed-point decoder (third_party/mule, MIT),
+# MULE (mule-audio's codec, stream format v5, -DMULE_DEC_V5_ONLY): its fixed-point decoder (third_party/mule, MIT),
 # no floating point and no allocation; the IMDCT's FFT on HIFIACC (hifi/codec_mule.c), as Vorbis:
 # -DECHO_NO_HWFFT keeps it in software
 MULE_DIR := ../third_party/mule
-MULE_SRCS := $(MULE_DIR)/decfx.c $(MULE_DIR)/model.c $(MULE_DIR)/models.c
+MULE_SRCS := $(MULE_DIR)/dec.c $(MULE_DIR)/model.c $(MULE_DIR)/models.c
 $(BUILD)/hifi_mule.elf: $(MULE_SRCS) $(wildcard $(MULE_DIR)/*.h) $(HDEPS)
-	$(CC) $(HCFLAGS) -DMULE_NO_MALLOC -I$(MULE_DIR) hifi/rt.c hifi/oggpage.c hifi/codec_mule.c $(MULE_SRCS) \
+	$(CC) $(HCFLAGS) -DMULE_NO_MALLOC -DMULE_FFT_MEM_EXTERNAL -DMULE_DEC_V5_ONLY -I$(MULE_DIR) hifi/rt.c hifi/oggpage.c hifi/codec_mule.c $(MULE_SRCS) \
 	  $(HLDFLAGS) -Wl,-Map=$(BUILD)/hifi_mule.map -o $@
 	$(CROSS)size $@
 

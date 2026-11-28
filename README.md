@@ -83,7 +83,7 @@ Vorbis, AAC, Musepack and (0.101) ALAC decoders run on the chip's accelerators (
 | WavPack | 16 bits, 44.1 kHz: fast, normal, high, very high | 27, 33, 45, 58 MHz (50-80 MHz) | libwavpack 5.9.0, decorrelation in Thumb-2 assembly (0.106) |
 | WavPack | 24 bits, 96 kHz: high, very high | 111, 141 MHz (200 MHz) | the same |
 | WavPack | 24 bits, 192 kHz: fast, normal (high and very high: refused, too heavy) | 145, 174 MHz (200 MHz) | the same |
-| MULE | ~139 kb/s, 44.1 kHz (mule-enc's default) | 52-69 MHz, 59 on average (100 MHz) | mule-audio's fixed-point decoder, IMDCT's FFT on HIFIACC (test image 0.106mu1) |
+| MULE | format v5, ~133 kb/s, 44.1 kHz (mule-enc's default) | 50-53 MHz, 53 on average (67-80 MHz) | mule-audio's fixed-point decoder, IMDCT's FFT on HIFIACC (test image 0.106mu2) |
 
 The load rises for a moment at the start of a track and after a seek (the top step until the
 DAC ring is full). Details and the test conditions: `ETUDE.md` (§52 to §61, accelerators §66 to §77). Sample rates from 8 to

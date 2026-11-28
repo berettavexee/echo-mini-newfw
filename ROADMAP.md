@@ -181,10 +181,10 @@ One line per version; the measurements are in `ETUDE.md`.
 
 ## To do
 
-- MULE (`.mule`, §159-§161), on the test branch `Mule`: integrated, bit-exact in the emulator,
-  tried on the device with test image 0.106mu1 (§161): core B 59 MHz on average, no underrun,
-  seeks, tags and gapless right. Left: the memory at track changes (by ear), the library, and
-  the FAT errors found after that session (to look into, firmware side).
+- MULE (`.mule`, §159-§162): integrated, bit-exact in the emulator, format v5 only since §162;
+  on the device (test image 0.106mu2, §162): core B 53 MHz on average (67-80 MHz steps), no
+  underrun, seeks, tags and gapless right. Left: the FAT errors found after the 0.106mu1 and
+  0.106mu3 sessions (to look into with `fsck.vfat -n`, firmware side).
 
 - Left from the rework (§97-§109):
   - the screens that stop the music (USB, install, sound card, system) still in loops of their

@@ -5017,3 +5017,34 @@ Image de test construite depuis la branche `Mule` (`83902e7`), avec la version `
 - la mémoire lors des changements de piste, qui n'apparaît pas dans le journal ; reste l'avis de l'auditeur ;
 - la vérification du disque à la fin de `devsync` (lecture seule, via udisks) a signalé des **erreurs FAT**, rien n'étant réparé. Elle était propre juste avant, après la copie de l'album. Entre les deux, le baladeur a installé l'image, écrit ses propres fichiers (journal, file de lecture, reprise, bibliothèque) et servi de disque USB en lecture-écriture. Le décodeur MULE n'écrit rien : la piste est du côté du code FAT ou d'un débranchement pendant une écriture. Le détail est à relever avec `fsck.vfat -n` (droits root).
 
+## 162. MULE : le format v5 seul (images de test 0.106mu2 et 0.106mu3, 2026-11-23 à 2026-11-28)
+
+Demande : suivre le décodeur de `mule-audio` jusqu'au format v5, figé le 22/11 (`mule-audio/docs/PORT.md`, §8 bis et §8 ter), le mesurer sur l'appareil, puis l'intégrer à `main`.
+
+**Source** : `third_party/mule` reprend les fichiers du décodeur de `mule-audio` (`main`, passe qualité du 27/11) : `decfx.c` disparaît, `dec.c` est désormais lui-même le décodeur en virgule fixe (`mule_dec_*`) ; `init_cdf_a8.h` s'ajoute (les CDF initiales des coefficients à 8 symboles). Trois options de compilation :
+- `-DMULE_DEC_V5_ONLY` : seul le format v5 à coefficients sur 8 symboles, ce qu'écrit l'encodeur, est lu ; les autres en-têtes sont refusés et les tables des formats v2 à v4 ne sont plus liées ;
+- `-DMULE_FFT_MEM_EXTERNAL` : la FFT de l'IMDCT travaille directement dans la mémoire de HIFIACC (`mule_dec_set_fft_mem`), sans copie, et l'état perd 4 Kio ;
+- `-DMULE_NO_MALLOC`, comme avant ; l'état est réservé par `MULE_DEC_STATE_MAX` (`dec_mem`, 40 960 octets, au lieu de 50 Kio).
+
+Les modèles adaptatifs sont tassés (seules les `n − 1` entrées intérieures de chaque CDF), la recherche et la mise à jour compilées en ligne.
+
+**Taille** (`hifi_mule.elf`) : code et constantes **30,0 Kio** (33,9 en 0.106mu2), données **80,8 Kio** (83,3 ; 93 en v2 au §159), dont l'état, 40 Kio ; le paquet et le PCM inchangés.
+
+**Tests** : `mule-exact` et `mule-seek` passent dans l'émulateur à chaque étape (exact au bit près contre `mule-dec -x -H`).
+
+**Sur l'appareil, 0.106mu2 (v5, 26/11)** : *Discovery* réencodé en v5 par `mule-enc` au réglage par défaut, **133 kb/s** en moyenne. Journal : `work/hwlog/2026-11-26_0.106mu2/`. Pistes 1 à 10 (environ 32 minutes), deux recherches :
+- aucune erreur de décodage, aucune FFT logicielle de secours, **aucun sous-remplissage du cœur B** (tampon du DAC au plus bas à 420 ms) ;
+- les 9 enchaînements sans blanc avec environ 520 ms en réserve ; recherches ouvertes en 43 à 47 ms ;
+- tags des 14 fichiers lus en 28 ms.
+
+| Charge du cœur B | 0.106mu1 (v2, §161) | **0.106mu2 (v5)** |
+|---|---|---|
+| moyenne pondérée | 58,8 MHz | **52,6 MHz (−11 %)** |
+| par piste | 52 à 69 MHz | 50,2 à 53,3 MHz |
+| temps à 100 MHz | 76 % | **0 %** |
+| temps à 80 / 67 MHz | 14 % / — | 62 % / 37 % |
+| temps à 200 MHz | 4 % | 0,8 % (démarrages, recherches) |
+
+Le palier de 100 MHz disparaît : la charge est celle de l'Opus (50 à 55 MHz aux paliers de 67 ou 80 MHz). La baisse suit celle des instructions sous QEMU (environ −15 % entre les décodeurs du 18/11 et du 23/11).
+
+**0.106mu3 (26/11)** : les modèles tassés et `-DMULE_DEC_V5_ONLY` (−2 % d'instructions), poussée sur l'appareil. Comme après la séance du §161, la vérification du disque à la fin de `devsync` a signalé des erreurs FAT (lecture seule ; le détail demande `fsck.vfat -n` en root, toujours à relever).

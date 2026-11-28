@@ -59,8 +59,8 @@ wv)     PW=$TP/wavpack
         SRC="$FW/hifi/codec_wavpack.c"
         for f in open_utils unpack unpack_utils unpack_floats unpack_seek read_words common_utils decorr_utils entropy_utils; do SRC="$SRC $PW/src/$f.c"; done;;
 mule)   PU=$TP/mule                             # the fixed-point decoder, its FFT in software
-        DEF="-DT_MULE -DECHO_NO_HWFFT -DMULE_NO_MALLOC"; INC="-I$PU"
-        SRC="$FW/hifi/oggpage.c $FW/hifi/codec_mule.c $PU/decfx.c $PU/model.c $PU/models.c"
+        DEF="-DT_MULE -DECHO_NO_HWFFT -DMULE_NO_MALLOC -DMULE_DEC_V5_ONLY"; INC="-I$PU"
+        SRC="$FW/hifi/oggpage.c $FW/hifi/codec_mule.c $PU/dec.c $PU/model.c $PU/models.c"
         LIBS=-lm;;                              # model.c's encoder-side cost (log2), unused
 mp3)    PM=$TP/pvmp3dec
         DEF=-DT_MP3; INC="-I$PM/include -I$PM/src"
