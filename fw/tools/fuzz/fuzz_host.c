@@ -10,7 +10,8 @@
  * Replay options: FUZZ_V=1 prints the format and frames decoded, FUZZ_PCM=file writes the output
  * words (whole file, no time limit), FUZZ_NOFORK=1 runs in this process (for gdb).
  * Target chosen at build time (build.sh): -DT_OGG (pg_packet only), -DT_VORBIS, -DT_OPUS,
- * -DT_MP3, -DT_FLAC, -DT_MPC, -DT_WV, -DT_AACPKT (codec_aac.c on a packet stream), and the core A readers: -DT_MP4
+ * -DT_MP3, -DT_FLAC, -DT_MPC, -DT_WV, -DT_MULE (decoded, then again after a seek to 1.5 s),
+ * -DT_AACPKT (codec_aac.c on a packet stream), and the core A readers: -DT_MP4
  * (src/mp4.c), -DT_AAC and -DT_ALAC (mp4.c, then codec_aac.c or codec_alac.c on the stream it makes), -DT_TAGS (src/tags.c
  * for every format); -DREAL_HEAP keeps core B's hifi/heap.c for Vorbis (no ASan).
  * FUZZ_STREAM=file (T_MP4, T_AAC replay) writes the packet stream mp4.c makes: seeds for
@@ -337,7 +338,7 @@ static void run_one(const uint8_t *d, uint32_t n)
 #endif
 #if defined(T_TAGS)
     static const uint32_t codecs[] = { HP_CODEC_MP3, HP_CODEC_AAC, HP_CODEC_FLAC, HP_CODEC_VORBIS,
-                                       HP_CODEC_WAV, HP_CODEC_AIFF, HP_CODEC_MPC };
+                                       HP_CODEC_WAV, HP_CODEC_AIFF, HP_CODEC_MPC, HP_CODEC_MULE };
     struct tags t;
     for (unsigned i = 0; i < sizeof codecs / sizeof *codecs; i++) {
         tags_read(&f, codecs[i], &t);
@@ -380,6 +381,20 @@ static void run_one(const uint8_t *d, uint32_t n)
     for (int i = 0; i < 4000; i++)
         if (pg_packet(pkt, sizeof pkt) == 0)
             break;
+#elif defined(T_MULE)
+    run_codec();
+    memset((void *)c, 0, sizeof *c);            /* and a seek: a key packet's resynchronisation */
+    c->in_wr = c->in_end = n;
+    c->seek_ms = 1500;
+    for (uint32_t i = n >= 27 ? n - 27 : 0; i > 0; i--)     /* the last page's granule (core A's) */
+        if (!memcmp(d + i, "OggS", 4)) {
+            c->end_granule_lo = (uint32_t)d[i + 6] | (uint32_t)d[i + 7] << 8 |
+                                (uint32_t)d[i + 8] << 16 | (uint32_t)d[i + 9] << 24;
+            c->end_granule_hi = (uint32_t)d[i + 10] | (uint32_t)d[i + 11] << 8 |
+                                (uint32_t)d[i + 12] << 16 | (uint32_t)d[i + 13] << 24;
+            break;
+        }
+    run_codec();
 #else
     run_codec();
 #endif

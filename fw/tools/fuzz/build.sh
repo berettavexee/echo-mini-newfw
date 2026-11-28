@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh ogg|vorbis|opus|vorbis-heap|mp3|flac|alac|alac-ns|mpc|wv|mp4|aac|aacpkt|tags|fat [TREMOR_DIR]
+# build.sh ogg|vorbis|opus|vorbis-heap|mp3|flac|alac|alac-ns|mpc|wv|mule|mp4|aac|aacpkt|tags|fat [TREMOR_DIR]
 # flac, alac, mpc, wv: codec_flac.c (dr_flac), mp4.c + codec_alac.c + alacdec.c, codec_mpc.c +
 # libmpcdec, codec_wavpack.c + libwavpack (its malloc: libc's, for ASan);
 # the accelerators (ECHO_HIFIACC, ECHO_SYNTH) are off, ECHO_NO_HWALAC stubs the ALAC one.
@@ -16,7 +16,7 @@ SAN="-fsanitize=address,undefined -fno-sanitize=shift-base,signed-integer-overfl
 COV="-fsanitize-coverage=trace-pc"
 CF="${OPT:--O1} -g -w -std=gnu99 -funsigned-char -I$FW/hifi -I$FW/src"
 OUT=build/$T; mkdir -p $OUT
-REN=""
+REN=""; LIBS=""
 TREM_SRC=""
 for f in bitwise codebook dsp floor1 floor_lookup info mapping0 mdct misc res012; do TREM_SRC="$TREM_SRC $TREM/$f.c"; done
 case $T in
@@ -58,10 +58,14 @@ wv)     PW=$TP/wavpack
         DEF="-DT_WV -DNO_TAGS -DECHO_MINI"; INC="-I$PW/include -I$PW/src"
         SRC="$FW/hifi/codec_wavpack.c"
         for f in open_utils unpack unpack_utils unpack_floats unpack_seek read_words common_utils decorr_utils entropy_utils; do SRC="$SRC $PW/src/$f.c"; done;;
+mule)   PU=$TP/mule                             # the fixed-point decoder, its FFT in software
+        DEF="-DT_MULE -DECHO_NO_HWFFT -DMULE_NO_MALLOC -DMULE_DEC_V5_ONLY"; INC="-I$PU"
+        SRC="$FW/hifi/oggpage.c $FW/hifi/codec_mule.c $PU/dec.c $PU/model.c $PU/models.c"
+        LIBS=-lm;;                              # model.c's encoder-side cost (log2), unused
 mp3)    PM=$TP/pvmp3dec
         DEF=-DT_MP3; INC="-I$PM/include -I$PM/src"
         SRC="$FW/hifi/codec_mp3.c $(ls $PM/src/*.cpp)";;
-*) echo "usage: build.sh ogg|vorbis|opus|vorbis-heap|mp3|flac|alac|mpc|wv|mp4|aac|aacpkt|tags|fat [TREMOR_DIR]"; exit 1;;
+*) echo "usage: build.sh ogg|vorbis|opus|vorbis-heap|mp3|flac|alac|mpc|wv|mule|mp4|aac|aacpkt|tags|fat [TREMOR_DIR]"; exit 1;;
 esac
 # alac-ns: alac without the shift-exponent check; alacdec.c shifts by 32 or more on odd streams
 # (as the Apple reference does, and as ARM defines it), which stops the run before the real bugs
@@ -95,5 +99,5 @@ for s in $SRC; do
   esac
   OBJS="$OBJS $o"
 done
-gcc $CF $SAN $DEF $INC fuzz_host.c $OBJS -o $OUT/fuzz
+gcc $CF $SAN $DEF $INC fuzz_host.c $OBJS $LIBS -o $OUT/fuzz
 echo "$(pwd)/$OUT/fuzz"

@@ -272,6 +272,19 @@ TESTS = {
                             r"player: format: 44100 Hz, 2 ch, 16 bits",
                             r"ui: resume: .*at 1\d{4} ms, playing 1", r"player: start at 1\d{4} ms"],
                     reboot=dict(ms=9000)),
+    # MULE (mule-audio): the same seeks as wv-seek. Core A finds the Ogg page before the target
+    # (its granules at 44.1 kHz); core B drops packets until a key packet (0.93 s apart at most),
+    # whose header gives the position, and drops that packet's first frame (the pre-roll)
+    "mule-seek": dict(files={"A.MULE": "mule30"}, ms=19000,
+                      keys=keys((2000, "PLAY")) + ",5000:VOL+,5300:VOL-,5600:NONE," +
+                      keys((6200, "VOL+"), (6700, "VOL+"), (7300, "PLAY")) +
+                      ",10000:VOL+,10300:VOL-,10600:NONE," + keys((11200, "VOL-"), (11800, "PLAY")),
+                      expect=[r"ui: queue 1/1: A\.MULE \(0\)", r"ui: seek \d+ -> 2\d{4} ms of 30000",
+                              r"player: format: 44100 Hz, 2 ch, 16 bits",
+                              r"ui: seek 2\d{4} -> 1\d{4} ms of 30000", r"player: start at 1\d{4} ms",
+                              r"player: format: 44100 Hz, 2 ch, 16 bits",
+                              r"ui: resume: .*at 1\d{4} ms, playing 1", r"player: start at 1\d{4} ms"],
+                      reboot=dict(ms=9000)),
     # a WavPack too heavy for core B (ETUDE §157): 24/192 in -hh, about 300 MHz: refused with
     # its reason on the "Cannot play" banner, and the next track of the queue plays
     "wv-heavy": dict(files={"A.WV": "wvheavy", "B.WV": "wv10"}, ms=9000,
@@ -483,6 +496,9 @@ TESTS["alac-exact"] = dict(set="alacorder", seconds=2, exact=True, pick=[
 TESTS["wv-exact"] = dict(set="wavpack", seconds=2, exact=True,
                          skip=["wavpack/wv-24-192.wv", "wavpack/wv-24-192-high.wv"])
 TESTS["hwt-alac"] = dict(set="alacorder", seconds=1, hwtest=True, check=check_hwa)
+# MULE (mule-audio, ETUDE §MULE): the fixed-point decoder with the IMDCT's FFT on HIFIACC, bit-exact
+# against mule-dec -x -H (mule-audio's tools/ on the PATH, as mule-enc for the set)
+TESTS["mule-exact"] = dict(set="formats", seconds=4, exact=True, pick=["formats/mule-16-44100.mule"])
 TESTS["hwt-imdct"] = dict(set="formats", pick=["formats/mp3-16-44100.mp3"], hwtest=True,
                           check=check_hwi)
 
@@ -514,7 +530,7 @@ def open_ms(m):
     emulator); the files last longer than that (SET_SECONDS), so the queue never moves on
     by itself"""
     mb = m["size"] / 1e6
-    return 1500 + int(mb * (1200 if m["codec"] in ("vorbis", "opus") else 100))
+    return 1500 + int(mb * (1200 if m["codec"] in ("vorbis", "opus", "mule") else 100))
 
 
 def run_set(group, t, img, elf, tmp):
@@ -625,6 +641,17 @@ def run_set(group, t, img, elf, tmp):
     return fails, text + "\n" + out.stdout
 
 
+def mule_ref(path):
+    """A MULE file as the emulated device plays it: mule-audio's mule-dec (on the PATH) with the
+    fixed-point decoder (-x) and the IMDCT's FFT as this emulator's HIFIACC model computes it (-H);
+    16-bit packed stereo"""
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "ref.wav")
+        subprocess.run(["mule-dec", "-x", "-H", path, out], check=True)
+        data = open(out, "rb").read()
+    return data[44:]                            # its canonical 44-byte header
+
+
 def check_exact(man, src, dac):
     """Each file decoded by ffmpeg, in the ring's format (16-bit: packed stereo; 20 and 24-bit:
     32-bit words, the data in the high bits; mono duplicated), found whole in what the DMA read
@@ -633,10 +660,13 @@ def check_exact(man, src, dac):
     fails = []
     for m in man:
         w = 2 if m["bits"] <= 16 else 4         # mono: each sample twice (FFmpeg's -ac 2
-        ref = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i",   # lowers it 3 dB)
-                              os.path.join(src, m["file"]), "-f",
-                              "s16le" if m["bits"] <= 16 else "s32le", "-"],
-                             capture_output=True, check=True).stdout
+        if m["codec"] == "mule":                # lowers it 3 dB)
+            ref = mule_ref(os.path.join(src, m["file"]))
+        else:
+            ref = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i",
+                                  os.path.join(src, m["file"]), "-f",
+                                  "s16le" if m["bits"] <= 16 else "s32le", "-"],
+                                 capture_output=True, check=True).stdout
         if m.get("channels") == 1:
             ref = b"".join(ref[i:i + w] * 2 for i in range(0, len(ref), w))
         if not ref or heard.find(ref) < 0:
@@ -717,6 +747,12 @@ def run(name, t, img, elf, tmp):
             subprocess.run(["sox", w, "-b", "24", w + ".192.wav", "rate", "192000"], check=True)
             src = os.path.join(tmp, dst.replace("/", "_"))
             subprocess.run(["wavpack", "-q", "-y", "-hh", w + ".192.wav", "-o", src], check=True)
+        elif src.startswith("mule"):            # "mule30": a MULE file of 30 s (mule-enc)
+            w = os.path.join(tmp, dst.replace("/", "_") + ".wav")
+            wav(w, int(src[4:]) if src[4:] else 3)
+            src = os.path.join(tmp, dst.replace("/", "_"))
+            subprocess.run(["mule-enc", "--quiet", "-q", "-9", "-t", "TITLE=seek", w, src], check=True,
+                           stdout=subprocess.DEVNULL)
         elif src.startswith("wv"):              # "wv30": a WavPack (-hh) of 30 s (wavpack)
             w = os.path.join(tmp, dst.replace("/", "_") + ".wav")
             wav(w, int(src[2:]) if src[2:] else 3)

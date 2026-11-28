@@ -182,6 +182,11 @@ One line per version; the measurements are in `ETUDE.md`.
 
 ## To do
 
+- MULE (`.mule`, §160-§163): integrated, bit-exact in the emulator, format v5 only since §163;
+  on the device (test image 0.106mu2, §163): core B 53 MHz on average (67-80 MHz steps), no
+  underrun, seeks, tags and gapless right. The FAT errors reported after the 0.106mu1 and
+  0.106mu3 sessions were only the volume's dirty bit (`fsck.vfat`, §163).
+
 - Left from the rework (§97-§109):
   - the screens that stop the music (USB, install, sound card, system) still in loops of their
     own;

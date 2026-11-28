@@ -21,7 +21,7 @@ HALF = 4 << 20                                  # each half of the file
 VOL_SECTOR = 0x81000                            # the internal volume in the emulator's disks
 CODECS = {"wav": 1, "flac": 2, "fla": 2, "mp3": 3, "ogg": 4, "oga": 4, "opus": 5, "opu": 5,
           "aiff": 6, "aif": 6, "aifc": 6, "m4a": 7, "m4b": 7, "mp4": 7, "mpc": 9, "mp+": 9,
-          "mpp": 9, "wv": 10}                   # browser.c's codec_of (m4a: AAC; ALAC is 8)
+          "mpp": 9, "wv": 10, "mule": 11}       # browser.c's codec_of (m4a: AAC; ALAC is 8)
 LIMITS = dict(title=96, artist=128, album=128, albumartist=96, genre=48, file=128)  # with the 0
 
 # ---- the sort key (the same in fw/src/library.c) ----
@@ -398,6 +398,42 @@ def id3_fields(tags):
                 disc=first(tags, "TPOS"), track=first(tags, "TRCK"))
 
 
+def mule_comments(data):
+    """A MULE file's comments (its second Ogg packet, MULETags: the OpusTags layout), as a dict
+    of lists of values with lowercase keys (mutagen's style)"""
+    pos, buf, pk = 0, b"", []
+    while pos + 27 <= len(data) and len(pk) < 2:
+        if data[pos:pos + 4] != b"OggS":
+            break
+        nseg = data[pos + 26]
+        lace = data[pos + 27:pos + 27 + nseg]
+        p = pos + 27 + nseg
+        for n in lace:
+            buf += data[p:p + n]
+            p += n
+            if n < 255:
+                pk.append(buf)
+                buf = b""
+        pos = p
+    out = {}
+    if len(pk) < 2 or pk[1][:8] != b"MULETags":
+        return out
+    b = pk[1]
+    try:
+        o = 8
+        o += 4 + int.from_bytes(b[o:o + 4], "little")       # vendor
+        count = int.from_bytes(b[o:o + 4], "little")
+        o += 4
+        for _ in range(count):
+            n = int.from_bytes(b[o:o + 4], "little")
+            k, _, v = b[o + 4:o + 4 + n].decode("utf-8", "replace").partition("=")
+            out.setdefault(k.lower(), []).append(v)
+            o += 4 + n
+    except (ValueError, IndexError):
+        pass
+    return out
+
+
 def file_fields(name, data):
     """The tag fields of a file's bytes"""
     import io
@@ -412,6 +448,12 @@ def file_fields(name, data):
             except Exception:
                 pass
         return fields
+    if ext == "mule":                           # MULETags: Vorbis comments (mutagen does not know it)
+        t = mule_comments(data)
+        return dict(title=first(t, "title"), artist=first(t, "artist"), album=first(t, "album"),
+                    albumartist=first(t, "albumartist", "album artist"),
+                    genre=genre_name(first(t, "genre")), year=first(t, "date", "year"),
+                    track=first(t, "tracknumber"), disc=first(t, "discnumber"))
     try:
         f = mutagen.File(io.BytesIO(data))
     except Exception:

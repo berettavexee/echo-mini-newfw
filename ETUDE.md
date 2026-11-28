@@ -4974,3 +4974,91 @@ Demande : la liste Albums de la bibliothèque rangée par nom d'album, et non pl
 **À la lecture** (`libview.c`) : `.screenram` n'a plus que 1,7 Kio libres, pas assez pour une seconde table des albums visibles (3 Kio). Un compte des albums visibles par bloc de 64 dans l'ordre d'`ALBN` (768 octets) suffit : la i-ème ligne se trouve par une recherche dichotomique, puis la lecture d'au plus 64 entrées (un secteur). Le défilement rapide de la liste Albums suit l'initiale de l'album ; PLAY maintenu sur Albums joue la bibliothèque dans l'ordre des noms.
 
 **Tests** : le jeu d'essai de `library_test.c` gagne onze albums (Beatles de 1964 à 2000 et un sans année, deux « Greatest Hits » de deux artistes, « The White Album », « 1 », deux albums de Bach de 1721 et 1725 à égalité de clé, rangés par nom) ; `mklib.py` fait le même ordre et la même section (lignes `albn`, et la vue Albums dans l'ordre d'`ALBN`). Nouveau test d'émulateur `libb-oldidx` (image `ECHO_LIBBUILD`) : la section `ALBN` d'un index construit sur l'appareil renommée, la mise à jour suivante le réécrit (0 tags lus) et le compare à `mklib.py`. Pas d'image de test pour l'appareil (à la demande de l'utilisateur) : validé dans l'émulateur.
+
+## 160. MULE, un codec avec perte fait pour le lecteur (branche `Mule`, 2026-11-17)
+
+Demande : intégrer au firmware le décodeur du projet `mule-audio` (codec avec perte conçu pour le cœur B : MDCT 2048/256, quantification TCQ à 8 états, rANS, Ogg ; format v2), après sa mise en virgule fixe et ses mesures sous QEMU (`mule-audio/docs/PORT.md`, points 6 à 8). Proposition écrite acceptée, licence MIT, commit dans une branche `Mule`.
+
+**Source** : `third_party/mule`, une copie des fichiers du décodeur de `mule-audio` (`dec.c` et `decfx.c` : le décodeur en virgule fixe, `model.c`, `models.c`, les CDF initiales et les tables générées), MIT, la même source que la référence sur PC ; ni flottant, ni libm, ni allocation (`-DMULE_NO_MALLOC`, l'état de 49 112 octets dans un tableau du codec).
+
+**Cœur B** (`hifi/codec_mule.c`, image 11) : sur le modèle du codec Opus (`oggpage.c`) ; l'en-tête `MULEHead` vérifié (2 canaux, sinon refus avec sa raison), `MULETags` sauté ; le pré-saut et la fin donnés par les granules (sans blanc). La FFT de l'IMDCT (512 et 64 points complexes, la méthode en N/4 du Vorbis) passe par `mule_decfx_set_fft` sur HIFIACC (`haccfft.h`), le logiciel du décodeur en secours après trois dépassements de délai ; le décompte habituel « fft: … IMDCT blocks on HIFIACC ». Taille : 29,9 Kio de code et de constantes sur 128, 93 Kio de données (l'état, un paquet de 8 Kio, 8 trames de PCM) sur 148.
+
+**Recherche** : le cœur A trouve la page Ogg avant la cible (granules à 44,1 kHz) ; le cœur B ignore les paquets jusqu'à un paquet clé (au plus 40 trames, 0,93 s, d'écart), dont l'en-tête donne le numéro de trame, jette sa première trame (l'amorce de l'IMDCT), puis décode et jette jusqu'à la cible : à l'échantillon près, contrairement au Vorbis et à l'Opus (une page avant). Le premier essai jouait depuis la page (jusqu'à 4 s avant sur un fichier à faible débit, aux pages longues) : la reprise après redémarrage tombait donc trop tôt (`mule-seek`).
+
+**Cœur A** : `HP_CODEC_MULE` = 11, l'extension `.mule`, « MULE » sur l'écran de lecture et dans la page Information, `ogg_rate` (44 100 Hz pour `MULEHead`), les conditions Ogg de `player.c` (fin de l'en-tête de commentaires, dernière granule, page avant la cible) et de `tags.c` (`MULETags` lu comme `OpusTags` : la même disposition), la bibliothèque (`libbuild.c` : 12 codecs ; `mklib.py` lit les `MULETags` lui-même, mutagen ne connaissant pas le format).
+
+**Tests** : `mktestset.py` encode le MULE avec `mule-enc` (outils de `mule-audio` dans le PATH ; sinon ignoré) et écrit ses tags (le paquet `MULETags` reconstruit, les pages renumérotées et leur CRC recalculé) ; le MULE entre dans les groupes formats, tags et pochettes. `mule-exact` : la sortie exacte au bit près contre `mule-dec -x -H` (le décodeur en virgule fixe sur PC avec la FFT du modèle HIFIACC de l'émulateur : FFT exacte en double, arrondie, sans mise à l'échelle). `mule-seek` : les recherches de `wv-seek` (+20 s, −10 s, la reprise 2 s avant). Pas dans `set-ci` (la CI n'a pas l'encodeur).
+
+**Charge** : environ 40 millions d'instructions par seconde sous QEMU en FFT logicielle, environ 33 millions avec la FFT sur HIFIACC. Mesurée sur l'appareil au §162 : **59 MHz** en moyenne, soit 1,5 à 1,8 cycle par instruction. (Une estimation intermédiaire de 90 à 110 MHz, faite avec les 2,65 à 3,4 cycles par instruction du MP3, §52 et §102, était fausse : ce rythme ne vaut pas pour ce décodeur.)
+
+## 161. MULE : robustesse (fuzzing) et outils d'encodage (branche `Mule`, 2026-11-17)
+
+Demande : la robustesse du décodeur MULE avant toute diffusion de fichiers, puis un outil d'encodage calqué sur `opusenc`, avec le calcul du ReplayGain.
+
+**Fuzzing** (`docs/FUZZING.md`) : nouvelle cible `mule` du banc `fw/tools/fuzz` (`codec_mule.c` et le décodeur en virgule fixe, FFT logicielle). Chaque entrée est décodée, puis décodée de nouveau après une recherche à 1,5 s, pour exercer la reprise sur paquet clé. Le banc ajoute aussi MULE au fuzzing des tags (`T_TAGS`), et `mkseeds.sh` fabrique 7 graines MULE avec `mule-enc`.
+
+**Un défaut, dans la syntaxe du flux** : les allocations et les énergies des bandes sont codées en différences, et rien n'en bornait la somme. Un flux endommagé donnait une allocation négative, donc un indice de modèle négatif : le modèle était lu **et mis à jour** hors de son tableau, une écriture mémoire hors bornes sur le cœur B. Les énergies hors bornes donnaient en plus des décalages de milliers de bits. Le défaut est d'abord apparu sur le PC (`mule-dec` sous ASan et UBSan, 4 500 fichiers altérés dans chacun de ses trois modes), puis sur cette cible, où une exécution sur quatre plantait (environ 260 000 plantages en 30 minutes sur 8 instances, non enregistrés : le dossier parent manquait).
+
+**Correction** (mule-audio `be7318b`, copiée dans `third_party/mule`) : un flux valide a toujours une allocation entre 0 et 47 et une énergie entre −100 et 20 (les bornes de l'encodeur) ; le décodeur rejette désormais le paquet sinon. La règle est inscrite dans la spécification (§5.1, §5.2), sans changer aucun flux produit par l'encodeur : `mule-exact` reste exact au bit près. Après correction : 549 287 exécutions en 30 minutes sur 8 instances, aucun plantage, aucun blocage ; 13 500 décodages de fichiers altérés sur le PC, aucune erreur.
+
+**Encodeur (mule-audio)** : le paquet de commentaires est maintenant réparti sur plusieurs pages Ogg. Au-delà de 65 025 octets (une pochette), l'encodeur débordait de sa table de segments.
+
+**Outils (mule-audio)** :
+- `mule-enc` reprend les options d'`opusenc` : `--bitrate` (une moyenne sur une bibliothèque, puisque le débit est variable), `--title`, `--artist`, `--comment`, `--picture`, `--discard-comments`… Il accepte l'entrée et la sortie standard, toute fréquence (rééchantillonnée à 44,1 kHz), le mono et plus de deux canaux (réduits en stéréo). Il recopie les tags et les pochettes d'un FLAC.
+- **ReplayGain 2.0** (ITU-R BS.1770-4, −18 LUFS) : il est mesuré sur la sortie **décodée** par le décodeur en virgule fixe, celle que joue le lecteur, et écrit en `REPLAYGAIN_TRACK_GAIN/PEAK`, que `tags.c` lit déjà dans tout fichier Ogg. La mesure suit celle de FFmpeg (`ebur128`) à 0,02 LU près.
+- `mule-gain -a` ajoute le gain d'album sans réencoder.
+
+**Charge** : mesurée sur l'appareil au §162 (59 MHz en moyenne).
+
+## 162. MULE sur l'appareil : premier essai (image de test 0.106mu1, 2026-11-18)
+
+Image de test construite depuis la branche `Mule` (`83902e7`), avec la version `0.106mu1` posée dans une copie de travail séparée, sans commit ; `work/images/NEWFWMU1.IMG` et `fwmu1.elf`, poussée par `devsync`. Journal : `work/hwlog/2026-11-18_0.106mu1/`.
+
+**Matériel** : *Discovery* (Daft Punk, 14 pistes, 61 minutes), encodé par `mule-enc` depuis le FLAC, au réglage par défaut : **139 kb/s** en moyenne (FLAC : 914 kb/s), 64 Mo, ReplayGain de piste et d'album par `mule-gain -a`. Il est copié dans un dossier à part, `Daft Punk - 2001 - Discovery [MULE]`, à côté de la version Opus.
+
+**Séance** : installation réussie (1,3 s), puis environ 7 minutes de lecture sur les pistes 1 à 4, avec une vingtaine de recherches avant et arrière, puis le mode disque USB.
+
+**Résultats** :
+- aucune erreur de décodage ; l'IMDCT est toujours passée par HIFIACC, jamais par la FFT logicielle de secours ;
+- **aucun sous-remplissage du cœur B** sur les 14 bilans. Le sous-remplissage du tampon du DAC à chaque recherche (environ 5 Ko) est celui des autres codecs : WavPack l'a aussi à presque chaque recherche (journaux de 0.105wv2 à wv5) ;
+- enchaînement sans blanc (piste 1 → 2) réussi, avec 529 ms encore en réserve dans le tampon du DAC au changement ;
+- recherches au bon endroit, ouverture en 30 à 40 ms ;
+- tous les tags lus : titre, artiste, album, numéro de piste, artiste de l'album, genre, année.
+
+**Charge du cœur B** (bilans du firmware, 436 s de lecture) : **58,8 MHz** en moyenne pondérée, 52 à 69 MHz selon le bilan (90 MHz sur un fragment d'une seconde après une recherche). Temps par palier : 100 MHz 76 %, 80 MHz 14 %, 50 MHz 6 %, 200 MHz 4 % (démarrages et recherches). C'est comparable à l'Opus (50 à 55 MHz) et environ deux fois le Vorbis (29 à 36 MHz). Avec les 33 à 39 millions d'instructions par seconde mesurés sous QEMU, cela fait 1,5 à 1,8 cycle par instruction ; l'estimation de 90 à 110 MHz du §160 est corrigée.
+
+**Ouvert** :
+- la mémoire lors des changements de piste, qui n'apparaît pas dans le journal ; reste l'avis de l'auditeur ;
+- la vérification du disque à la fin de `devsync` (lecture seule, via udisks) a signalé des **erreurs FAT**, rien n'étant réparé. Elle était propre juste avant, après la copie de l'album. Entre les deux, le baladeur a installé l'image, écrit ses propres fichiers (journal, file de lecture, reprise, bibliothèque) et servi de disque USB en lecture-écriture. Le décodeur MULE n'écrit rien : la piste est du côté du code FAT ou d'un débranchement pendant une écriture. Le détail est à relever avec `fsck.vfat -n` (droits root).
+
+## 163. MULE : le format v5 seul (images de test 0.106mu2 et 0.106mu3, 2026-11-23 à 2026-11-28)
+
+Demande : suivre le décodeur de `mule-audio` jusqu'au format v5, figé le 22/11 (`mule-audio/docs/PORT.md`, §8 bis et §8 ter), le mesurer sur l'appareil, puis l'intégrer à `main`.
+
+**Source** : `third_party/mule` reprend les fichiers du décodeur de `mule-audio` (`main`, passe qualité du 27/11) : `decfx.c` disparaît, `dec.c` est désormais lui-même le décodeur en virgule fixe (`mule_dec_*`) ; `init_cdf_a8.h` s'ajoute (les CDF initiales des coefficients à 8 symboles). Trois options de compilation :
+- `-DMULE_DEC_V5_ONLY` : seul le format v5 à coefficients sur 8 symboles, ce qu'écrit l'encodeur, est lu ; les autres en-têtes sont refusés et les tables des formats v2 à v4 ne sont plus liées ;
+- `-DMULE_FFT_MEM_EXTERNAL` : la FFT de l'IMDCT travaille directement dans la mémoire de HIFIACC (`mule_dec_set_fft_mem`), sans copie, et l'état perd 4 Kio ;
+- `-DMULE_NO_MALLOC`, comme avant ; l'état est réservé par `MULE_DEC_STATE_MAX` (`dec_mem`, 40 960 octets, au lieu de 50 Kio).
+
+Les modèles adaptatifs sont tassés (seules les `n − 1` entrées intérieures de chaque CDF), la recherche et la mise à jour compilées en ligne.
+
+**Taille** (`hifi_mule.elf`) : code et constantes **30,0 Kio** (33,9 en 0.106mu2), données **80,8 Kio** (83,3 ; 93 en v2 au §160), dont l'état, 40 Kio ; le paquet et le PCM inchangés.
+
+**Tests** : `mule-exact` et `mule-seek` passent dans l'émulateur à chaque étape (exact au bit près contre `mule-dec -x -H`).
+
+**Sur l'appareil, 0.106mu2 (v5, 26/11)** : *Discovery* réencodé en v5 par `mule-enc` au réglage par défaut, **133 kb/s** en moyenne. Journal : `work/hwlog/2026-11-26_0.106mu2/`. Pistes 1 à 10 (environ 32 minutes), deux recherches :
+- aucune erreur de décodage, aucune FFT logicielle de secours, **aucun sous-remplissage du cœur B** (tampon du DAC au plus bas à 420 ms) ;
+- les 9 enchaînements sans blanc avec environ 520 ms en réserve ; recherches ouvertes en 43 à 47 ms ;
+- tags des 14 fichiers lus en 28 ms.
+
+| Charge du cœur B | 0.106mu1 (v2, §162) | **0.106mu2 (v5)** |
+|---|---|---|
+| moyenne pondérée | 58,8 MHz | **52,6 MHz (−11 %)** |
+| par piste | 52 à 69 MHz | 50,2 à 53,3 MHz |
+| temps à 100 MHz | 76 % | **0 %** |
+| temps à 80 / 67 MHz | 14 % / — | 62 % / 37 % |
+| temps à 200 MHz | 4 % | 0,8 % (démarrages, recherches) |
+
+Le palier de 100 MHz disparaît : la charge est celle de l'Opus (50 à 55 MHz aux paliers de 67 ou 80 MHz). La baisse suit celle des instructions sous QEMU (environ −15 % entre les décodeurs du 18/11 et du 23/11).
+
+**0.106mu3 (26/11)** : les modèles tassés et `-DMULE_DEC_V5_ONLY` (−2 % d'instructions), poussée sur l'appareil. Comme après la séance du §162, la vérification du disque à la fin de `devsync` a signalé des erreurs FAT. `fsck.vfat` (en root, 28/11) n'a trouvé que le bit « sale » du volume, levé quand il n'est pas démonté proprement, et l'a remis à zéro : aucune autre erreur, ni fichier ni table touchés. Les alertes du §162 et de cette séance s'expliquent ainsi ; rien ne vient du codec.

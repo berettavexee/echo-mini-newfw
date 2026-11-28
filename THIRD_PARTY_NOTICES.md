@@ -7,6 +7,7 @@ named below; they apply to the image as well as to the sources.
 | Component | Used for | Copyright | License | License text |
 |---|---|---|---|---|
 | libopus 1.5.2 (decoder) | Opus | Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon (2001-2023) | BSD-3-Clause | `third_party/opus/COPYING` |
+| MULE decoder (mule-audio, fixed point) | MULE | berettavexee (2026) | MIT | `third_party/mule/LICENSE` |
 | Tremor (lowmem branch, patched) | Ogg Vorbis | Xiph.org Foundation (2002) | BSD-3-Clause | `third_party/tremor-lowmem/COPYING` |
 | libmpcdec | Musepack | The Musepack Development Team (2005) | BSD-3-Clause | `third_party/libmpcdec/COPYING` |
 | libwavpack 5.9.0 (decoder), and its ARM assembly ported to Thumb-2 in `fw/hifi/wvasm/` | WavPack | David Bryant (1998-2025) | BSD-3-Clause | `third_party/wavpack/COPYING` |

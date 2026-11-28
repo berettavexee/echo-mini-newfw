@@ -599,7 +599,8 @@ static void ogg(struct tags *t)
     uint8_t hd[8];
     if (og_read(hd, 8))
         return;
-    int opus = !__builtin_memcmp(hd, "OpusTags", 8);
+    /* OpusTags, and MULETags (the same layout): no setup header after them */
+    int opus = !__builtin_memcmp(hd, "OpusTags", 8) || !__builtin_memcmp(hd, "MULETags", 8);
     if (!opus) {
         if (hd[0] != 3 || __builtin_memcmp(hd + 1, "vorbis", 6))
             return;
@@ -858,10 +859,11 @@ void tags_read(const struct fat_file *f, uint32_t codec, struct tags *t)
     t->rg_gain[0] = t->rg_gain[1] = RG_NONE;
     t->rg_peak[0] = t->rg_peak[1] = 0;
     t->ogg_end_page = t->ogg_end_seg = 0;
-    rd.chunk = codec == HP_CODEC_VORBIS || codec == HP_CODEC_OPUS ? sizeof rd.buf : 2048;
+    int in_ogg = codec == HP_CODEC_VORBIS || codec == HP_CODEC_OPUS || codec == HP_CODEC_MULE;
+    rd.chunk = in_ogg ? sizeof rd.buf : 2048;
     rd.f = f;
     rd.lim = SCAN_MAX;
-    rd.skip_max = codec == HP_CODEC_VORBIS || codec == HP_CODEC_OPUS ? OGG_SKIP_MAX : SKIP_MAX;
+    rd.skip_max = in_ogg ? OGG_SKIP_MAX : SKIP_MAX;
     rd.c.index = rd.c.cluster = 0;
     rd.pos = rd.len = 0;
     if (codec == HP_CODEC_MP3) {
@@ -870,7 +872,7 @@ void tags_read(const struct fat_file *f, uint32_t codec, struct tags *t)
             id3v1(t);
     } else if (codec == HP_CODEC_FLAC)
         flac(t);
-    else if (codec == HP_CODEC_VORBIS || codec == HP_CODEC_OPUS)
+    else if (in_ogg)
         ogg(t);
     else if (codec == HP_CODEC_WAV)
         wav(t);

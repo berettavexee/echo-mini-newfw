@@ -225,10 +225,20 @@ $(BUILD)/hifi_wv.elf: $(WV_OBJS) $(BUILD)/wv/heap.o $(HDEPS)
 	  hifi/codec_wavpack.c $(WV_OBJS) $(HLDFLAGS) -Wl,-Map=$(BUILD)/hifi_wv.map -o $@
 	$(CROSS)size $@
 
-$(BUILD)/codecs.bin: $(BUILD)/hifi_pcm.elf $(BUILD)/hifi_flac.elf $(BUILD)/hifi_mp3.elf $(BUILD)/hifi_vorbis.elf $(BUILD)/hifi_opus.elf $(BUILD)/hifi_aac.elf $(BUILD)/hifi_alac.elf $(BUILD)/hifi_mpc.elf $(BUILD)/hifi_wv.elf tools/mkpack.py
+# MULE (mule-audio's codec, stream format v5, -DMULE_DEC_V5_ONLY): its fixed-point decoder (third_party/mule, MIT),
+# no floating point and no allocation; the IMDCT's FFT on HIFIACC (hifi/codec_mule.c), as Vorbis:
+# -DECHO_NO_HWFFT keeps it in software
+MULE_DIR := ../third_party/mule
+MULE_SRCS := $(MULE_DIR)/dec.c $(MULE_DIR)/model.c $(MULE_DIR)/models.c
+$(BUILD)/hifi_mule.elf: $(MULE_SRCS) $(wildcard $(MULE_DIR)/*.h) $(HDEPS)
+	$(CC) $(HCFLAGS) -DMULE_NO_MALLOC -DMULE_FFT_MEM_EXTERNAL -DMULE_DEC_V5_ONLY -I$(MULE_DIR) hifi/rt.c hifi/oggpage.c hifi/codec_mule.c $(MULE_SRCS) \
+	  $(HLDFLAGS) -Wl,-Map=$(BUILD)/hifi_mule.map -o $@
+	$(CROSS)size $@
+
+$(BUILD)/codecs.bin: $(BUILD)/hifi_pcm.elf $(BUILD)/hifi_flac.elf $(BUILD)/hifi_mp3.elf $(BUILD)/hifi_vorbis.elf $(BUILD)/hifi_opus.elf $(BUILD)/hifi_aac.elf $(BUILD)/hifi_alac.elf $(BUILD)/hifi_mpc.elf $(BUILD)/hifi_wv.elf $(BUILD)/hifi_mule.elf tools/mkpack.py
 	python3 tools/mkpack.py $@ 1:$(BUILD)/hifi_pcm.elf 2:$(BUILD)/hifi_flac.elf 3:$(BUILD)/hifi_mp3.elf \
 	  4:$(BUILD)/hifi_vorbis.elf 5:$(BUILD)/hifi_opus.elf 7:$(BUILD)/hifi_aac.elf 8:$(BUILD)/hifi_alac.elf 9:$(BUILD)/hifi_mpc.elf \
-	  10:$(BUILD)/hifi_wv.elf
+	  10:$(BUILD)/hifi_wv.elf 11:$(BUILD)/hifi_mule.elf
 
 # The languages' catalogues (ETUDE §112): po/*.po
 $(BUILD)/lang.bin: tools/mklang.py po/newfw.pot $(wildcard po/*.po) $(FONT_BDF)

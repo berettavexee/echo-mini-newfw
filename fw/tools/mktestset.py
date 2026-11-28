@@ -27,7 +27,8 @@ OUTDIR/manifest.json lists each file with its format and the tags it holds ("exp
 when tags.c should show them, "empty" when, by design, it should not, "any" when only the
 absence of a fault matters).
 Needs sox, flac, lame, oggenc, opusenc, ffmpeg and the mutagen module (Ogg and MP4 tags);
-mpcenc too for Musepack SV8 (skipped when missing). The tags of FLAC, MP3, WAV, AIFF and
+mpcenc too for Musepack SV8, and mule-enc (mule-audio's tools/, on the PATH) for MULE (each
+skipped when missing). The tags of FLAC, MP3, WAV, AIFF and
 Musepack (APEv2) are written here byte by byte, so that the order of the fields is ours.
 """
 import argparse
@@ -92,7 +93,8 @@ def pcm(src, dst, rate, bits, seconds):
 
 def missing_enc(kind):
     """Musepack and WavPack: their encoders may be missing (their files then skipped)"""
-    return (kind == "mpc" and not have("mpcenc")) or (kind == "wavpack" and not have("wavpack"))
+    return (kind == "mpc" and not have("mpcenc")) or (kind == "wavpack" and not have("wavpack")) \
+        or (kind == "mule" and not have("mule-enc"))
 
 def encode(kind, src, dst, rate, bits, seconds, tmp):
     w = os.path.join(tmp, f"in_{rate}_{bits}.wav")
@@ -117,6 +119,8 @@ def encode(kind, src, dst, rate, bits, seconds, tmp):
         run("mpcenc", "--silent", "--overwrite", w, dst)
     elif kind == "wavpack":
         run("wavpack", "-q", "-y", "-hh", w, "-o", dst)
+    elif kind == "mule":                        # 44.1 kHz stereo only (the format's)
+        run("mule-enc", "--quiet", "-q", "-9", "-t", "ENCODER=mktestset", w, dst)
     else:
         raise ValueError(kind)
 
@@ -267,6 +271,72 @@ def ogg_tag(path, kind, t, pic=None):
     f.save()
 
 
+_OGG_CRC = []
+for _i in range(256):
+    _r = _i << 24
+    for _ in range(8):
+        _r = ((_r << 1) ^ 0x04C11DB7) if _r & 0x80000000 else _r << 1
+    _OGG_CRC.append(_r & 0xFFFFFFFF)
+
+
+def ogg_crc(b):
+    c = 0
+    for x in b:
+        c = ((c << 8) ^ _OGG_CRC[((c >> 24) ^ x) & 0xFF]) & 0xFFFFFFFF
+    return c
+
+
+def mule_tag(path, t, pic=None):
+    """MULE (mutagen does not know it): its MULETags packet (the OpusTags layout) rebuilt with
+    the fields of ogg_tag, split into pages after the identification page, the audio pages
+    renumbered (their CRC recomputed)"""
+    d = open(path, "rb").read()
+    pages, pos = [], 0
+    while pos + 27 <= len(d):
+        n = d[pos + 26]
+        body = sum(d[pos + 27:pos + 27 + n])
+        pages.append(bytearray(d[pos:pos + 27 + n + body]))
+        pos += 27 + n + body
+    fields = []
+    if pic:
+        p = (struct.pack(">II", 3, len(f"image/{'jpeg' if pic[1] == 'jpg' else 'png'}"))
+             + f"image/{'jpeg' if pic[1] == 'jpg' else 'png'}".encode() + struct.pack(">I", 0)
+             + struct.pack(">IIIII", pic[2], pic[2], 24, 0, len(pic[0])) + pic[0])
+        fields.append("METADATA_BLOCK_PICTURE=" + base64.b64encode(p).decode())
+    for k in ("title", "artist", "album"):
+        if k in t:
+            fields.append(f"{k.upper()}={t[k]}")
+    if "track" in t:
+        fields.append(f"TRACKNUMBER={t['track']}")
+    for k in MORE:
+        if k in t:
+            fields.append(f"{VORBIS_MORE[k]}={t[k]}")
+    for k, v in t.get("rg", {}).items():
+        fields.append(f"{k}={v}")
+    vendor = b"mktestset"
+    pk = b"MULETags" + struct.pack("<I", len(vendor)) + vendor + struct.pack("<I", len(fields))
+    for f in fields:
+        b = f.encode()
+        pk += struct.pack("<I", len(b)) + b
+    serial = pages[0][14:18]
+    lace = [255] * (len(pk) // 255) + [len(pk) % 255]
+    tag_pages, off, first = [], 0, True
+    while lace:
+        seg, lace = lace[:255], lace[255:]
+        n = sum(seg)
+        h = bytearray(b"OggS\0" + bytes([0 if first else 1]) + struct.pack("<q", 0) + serial
+                      + b"\0\0\0\0" + b"\0\0\0\0" + bytes([len(seg)]) + bytes(seg))
+        tag_pages.append(h + pk[off:off + n])
+        off += n
+        first = False
+    out = [pages[0]] + tag_pages + pages[2:]
+    for seq, p in enumerate(out):
+        p[18:22] = struct.pack("<I", seq)
+        p[22:26] = b"\0\0\0\0"
+        p[22:26] = struct.pack("<I", ogg_crc(bytes(p)))
+    open(path, "wb").write(b"".join(out))
+
+
 def mp4_tag(path, t, pic=None):
     from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
     f = MP4(path)
@@ -359,16 +429,16 @@ def aiff_tag(path, t, id3=False):
 
 # ---- the set ----
 EXT = dict(wav="wav", aiff="aiff", flac="flac", mp3="mp3", vorbis="ogg", opus="opus",
-           aac="m4a", alac="m4a", mpc="mpc", wavpack="wv")
+           aac="m4a", alac="m4a", mpc="mpc", wavpack="wv", mule="mule")
 FORMATS = [("wav", 44100, 16), ("wav", 96000, 24), ("wav", 192000, 24), ("aiff", 44100, 16),
            ("aiff", 96000, 24), ("flac", 44100, 16), ("flac", 48000, 24), ("flac", 88200, 24),
            ("flac", 96000, 24), ("flac", 176400, 24), ("flac", 192000, 24), ("mp3", 44100, 16),
            ("mp3", 48000, 16), ("vorbis", 44100, 16), ("vorbis", 96000, 16), ("opus", 48000, 16),
            ("aac", 44100, 16), ("alac", 44100, 16), ("alac", 96000, 24), ("mpc", 44100, 16),
-           ("wavpack", 44100, 16), ("wavpack", 96000, 24)]
+           ("wavpack", 44100, 16), ("wavpack", 96000, 24), ("mule", 44100, 16)]
 TAGGED = [("flac", 96000, 24), ("mp3", 44100, 16), ("vorbis", 44100, 16), ("opus", 48000, 16),
           ("aac", 44100, 16), ("wav", 44100, 16), ("aiff", 44100, 16), ("mpc", 44100, 16),
-          ("wavpack", 44100, 16)]
+          ("wavpack", 44100, 16), ("mule", 44100, 16)]
 COVERED = [k for k in TAGGED if k[0] not in ("wav", "aiff")]   # the formats with cover art
 # WavPack's modes (ETUDE §156): name, rate, bits, channels, sox's sample encoding, wavpack's
 # options; -b: hybrid (lossy, no correction file); -x6: the slowest encoding, decoded as -hh
@@ -439,6 +509,8 @@ def tag(kind, path, t, pic=None, **kw):
         aiff_tag(path, t, **kw)
     elif kind in ("mpc", "wavpack"):
         mpc_tag(path, t, pic)                   # an APEv2 tag at the end, both
+    elif kind == "mule":
+        mule_tag(path, t, pic)
 
 
 def noise_png(side, seed):
