@@ -5047,4 +5047,4 @@ Les modèles adaptatifs sont tassés (seules les `n − 1` entrées intérieures
 
 Le palier de 100 MHz disparaît : la charge est celle de l'Opus (50 à 55 MHz aux paliers de 67 ou 80 MHz). La baisse suit celle des instructions sous QEMU (environ −15 % entre les décodeurs du 18/11 et du 23/11).
 
-**0.106mu3 (26/11)** : les modèles tassés et `-DMULE_DEC_V5_ONLY` (−2 % d'instructions), poussée sur l'appareil. Comme après la séance du §161, la vérification du disque à la fin de `devsync` a signalé des erreurs FAT (lecture seule ; le détail demande `fsck.vfat -n` en root, toujours à relever).
+**0.106mu3 (26/11)** : les modèles tassés et `-DMULE_DEC_V5_ONLY` (−2 % d'instructions), poussée sur l'appareil. Comme après la séance du §161, la vérification du disque à la fin de `devsync` a signalé des erreurs FAT. `fsck.vfat` (en root, 28/11) n'a trouvé que le bit « sale » du volume, levé quand il n'est pas démonté proprement, et l'a remis à zéro : aucune autre erreur, ni fichier ni table touchés. Les alertes du §161 et de cette séance s'expliquent ainsi ; rien ne vient du codec.
